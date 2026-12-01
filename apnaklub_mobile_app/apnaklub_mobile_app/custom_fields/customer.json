@@ -1,0 +1,60 @@
+{
+    "Customer": [
+        {
+            "fieldtype": "Data",
+            "label": "Customer Identification Number",
+            "fieldname": "customer_identification_number",
+            "insert_after": "salutation",
+            "reqd": 1,
+            "unique": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "label": "Virtual Account",
+            "fieldname": "virtual_account",
+            "insert_after": "image",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Virtual Account Bank Name",
+            "fieldname": "virtual_account_bank_name",
+            "insert_after": "virtual_account_name",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Virtual Account IFSC",
+            "fieldname": "virtual_account_ifsc",
+            "insert_after": "virtual_account_type",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Virtual Account Name",
+            "fieldname": "virtual_account_name",
+            "insert_after": "virtual_account_number",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Virtual Account Number",
+            "fieldname": "virtual_account_number",
+            "insert_after": "virtual_account_ifsc",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Virtual Account Type",
+            "fieldname": "virtual_account_type",
+            "insert_after": "virtual_account",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

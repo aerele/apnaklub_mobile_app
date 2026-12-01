@@ -5,7 +5,7 @@ def get_contact_person_details(contact_person):
     contact_mails = frappe.db.get_list(
         "Contact Email", 
         filters={"parent": contact_person, "is_primary": 0}, 
-        fields=["email_id", "is_primary"],ignore_permissions=True
+        fields=["email_id", "is_primary"], parent_doctype="Contact"
     )
 
     contact_person_details = {}

@@ -1,0 +1,36 @@
+{
+    "Stock Entry": [
+        {
+            "doctype": "Stock Entry",
+            "fieldname": null,
+            "property": "field_order",
+            "value": "[\"workflow_state\", \"stock_entry_details_tab\", \"naming_series\", \"stock_entry_type\", \"outgoing_stock_entry\", \"purpose\", \"custom_requires_approval\", \"created_through_mobile_app\", \"custom_section_break_ovwqh\", \"custom_reason\", \"custom_column_break_mcj5c\", \"custom_department\", \"custom_column_break_3utb1\", \"custom_description\", \"add_to_transit\", \"work_order\", \"purchase_order\", \"subcontracting_order\", \"delivery_note_no\", \"sales_invoice_no\", \"pick_list\", \"purchase_receipt_no\", \"col2\", \"company\", \"posting_date\", \"posting_time\", \"column_break_eaoa\", \"set_posting_time\", \"inspection_required\", \"apply_putaway_rule\", \"bom_info_section\", \"from_bom\", \"use_multi_level_bom\", \"bom_no\", \"cb1\", \"fg_completed_qty\", \"get_items\", \"section_break_7qsm\", \"process_loss_percentage\", \"column_break_e92r\", \"process_loss_qty\", \"section_break_jwgn\", \"from_warehouse\", \"source_warehouse_address\", \"source_address_display\", \"cb0\", \"to_warehouse\", \"target_warehouse_address\", \"target_address_display\", \"sb0\", \"scan_barcode\", \"items_section\", \"batch_items\", \"items\", \"get_stock_and_rate\", \"section_break_19\", \"total_outgoing_value\", \"column_break_22\", \"total_incoming_value\", \"value_difference\", \"additional_costs_section\", \"additional_costs\", \"total_additional_costs\", \"supplier_info_tab\", \"contact_section\", \"supplier\", \"supplier_name\", \"supplier_address\", \"address_display\", \"accounting_dimensions_section\", \"project\", \"other_info_tab\", \"printing_settings\", \"select_print_heading\", \"print_settings_col_break\", \"letter_head\", \"more_info\", \"is_opening\", \"remarks\", \"col5\", \"per_transferred\", \"total_amount\", \"job_card\", \"amended_from\", \"credit_note\", \"is_return\"]",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Stock Entry",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Stock Entry",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "MAT-STE-.YYYY.-",
+            "property_type": "Text",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Stock Entry",
+            "fieldname": "pick_list",
+            "property": "no_copy",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        }
+    ]
+}

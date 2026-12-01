@@ -1,0 +1,83 @@
+{
+    "Pick List Item": [
+        {
+            "fieldtype": "Date",
+            "label": "Batch Expiry Date",
+            "fieldname": "batch_expiry_date",
+            "insert_after": "batch_no",
+            "fetch_from": "batch_no.expiry_date",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Column Break",
+            "fieldname": "column_break_28",
+            "insert_after": "picked",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Column Break",
+            "fieldname": "column_break_7",
+            "insert_after": "main_item_code",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Main Item Code",
+            "fieldname": "main_item_code",
+            "insert_after": "warehouse",
+            "options": "Item",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Pack",
+            "fieldname": "freebie_article",
+            "insert_after": "stock_uom",
+            "fetch_from": "item_code.freebie_article",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "label": "Mobile App Stuff",
+            "fieldname": "mobile_app_stuff",
+            "insert_after": "material_request_item",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "MRP",
+            "fieldname": "mrp",
+            "insert_after": "freebie_article",
+            "fetch_from": "item_code.mrp",
+            "in_list_view": 1,
+            "translatable": 1,
+            "width": "1",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Parent Name",
+            "fieldname": "parent_name",
+            "insert_after": "mrp",
+            "fetch_from": "item_code.parent_name",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Picked",
+            "fieldname": "picked",
+            "insert_after": "mobile_app_stuff",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Skipped",
+            "fieldname": "skipped",
+            "insert_after": "column_break_28",
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

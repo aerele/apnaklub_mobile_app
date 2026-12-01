@@ -1,0 +1,66 @@
+{
+    "Delivery Note Item": [
+        {
+            "fieldtype": "Data",
+            "label": "Pack",
+            "fieldname": "custom_freebie_article",
+            "insert_after": "mrp",
+            "fetch_from": "item_code.freebie_article",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Main Item Code",
+            "fieldname": "main_item_code",
+            "insert_after": "item_name",
+            "options": "Item",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Float",
+            "label": "Internal Received Qty",
+            "fieldname": "internal_received_qty",
+            "insert_after": "skipped",
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "label": "Mobile App Stuff",
+            "fieldname": "mobile_app_stuff",
+            "insert_after": "page_break",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "MRP",
+            "fieldname": "mrp",
+            "insert_after": "amount",
+            "fetch_from": "item_code.mrp",
+            "fetch_if_empty": 1,
+            "read_only": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Skipped",
+            "fieldname": "skipped",
+            "insert_after": "mobile_app_stuff",
+            "no_copy": 1,
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Float",
+            "label": "Tax Rate",
+            "fieldname": "tax_rate",
+            "insert_after": "gst_treatment",
+            "fetch_from": "item_tax_template.tax_rate",
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

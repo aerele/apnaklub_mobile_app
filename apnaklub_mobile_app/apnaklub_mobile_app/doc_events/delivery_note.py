@@ -1,5 +1,4 @@
-import frappe, asyncio
-from frappe import _
+import frappe
 from frappe.utils import flt
 from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice
 
@@ -39,8 +38,9 @@ def on_submit(self, method):
 		if frappe.db.get_value("Customer", self.customer, 'customer_group') == "Individual" and not self.is_internal_customer and not self.is_return and self.parent_warehouse != "BEA-S - AK" and self.parent_warehouse != "BCH-S - AK":
 			if frappe.db.get_single_value("Apnaklub Settings",'create_dn_and_si_in_background'):
 				frappe.enqueue(
-					"apnaklub_mobile_app.apnaklub_mobile_app.doc_events.delivery_note.enqueue_sales_invoice",
-					name=self.name,queue="long",timeout=4000)
+					"apnaklub_mobile_app.apnaklub_mobile_app.doc_events.delivery_note.create_sales_invoice_in_background",
+					name=self.name,queue="long",timeout=4000,
+					enqueue_after_commit=True)
 			else:
 				enqueue_sales_invoice(self.name)
 
@@ -53,15 +53,23 @@ def enqueue_sales_invoice(name):
 	si = make_sales_invoice(name)
 	si.save(ignore_permissions=True)
 	si.submit()
-    
 
-def set_target_parent_warehouse(self):
-	if self.set_target_warehouse:
-		# Input : HRM_to_AGR - AK 
-		warehouse_split = self.set_target_warehouse.split('_')[-1].split('-') #  ['AGR ', ' AK']
-		first = warehouse_split[0].strip() # 'AGR'
-		last_abbr = warehouse_split[1]     # ' AK'
-		self.target_parent_warehouse = first + '-S -' + last_abbr # 'AGR-S - AK'
+
+def create_sales_invoice_in_background(name):
+	"""Background job: a failure is logged instead of lost in the worker log.
+
+	Not used when running inside the Delivery Note submit, where an error must
+	still stop the submit (a rollback there would undo the submit halfway).
+	"""
+	try:
+		enqueue_sales_invoice(name)
+	except Exception:
+		frappe.db.rollback()
+		frappe.log_error(
+			title=f"Sales Invoice Creation Failed for Delivery Note {name}",
+			message=frappe.get_traceback()
+		)
+    
 
 def update_pick_list_status_on_validate(self):
 	pick_list_item = self.items[0].pick_list_item

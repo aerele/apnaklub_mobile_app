@@ -1,0 +1,104 @@
+{
+    "Purchase Order Item": [
+        {
+            "fieldtype": "Int",
+            "label": "Casepack",
+            "fieldname": "custom_casepack",
+            "insert_after": "uom",
+            "fetch_from": "item_code.custom_casepack",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Is Stock Item",
+            "fieldname": "custom_is_stock_item",
+            "insert_after": "item_code",
+            "fetch_from": "item_code.is_stock_item",
+            "read_only": 1,
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Pack",
+            "fieldname": "freebie_article",
+            "insert_after": "amount",
+            "fetch_from": "item_code.freebie_article",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Has MFG Code",
+            "fieldname": "has_mfg_code",
+            "insert_after": "received_qty_saved",
+            "fetch_from": "item_code.has_mfg_code",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Int",
+            "label": "Item Shelf Life",
+            "fieldname": "item_shelf_life",
+            "insert_after": "skipped",
+            "fetch_from": "item_code.shelf_life_in_days",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "label": "Mobile App Stuff",
+            "fieldname": "mobile_app_stuff",
+            "insert_after": "page_break",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "MRP",
+            "fieldname": "mrp",
+            "insert_after": "freebie_article",
+            "fetch_from": "item_code.mrp",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Parent SKU",
+            "fieldname": "parent_sku",
+            "insert_after": "brand",
+            "fetch_from": "item_code.parent_name",
+            "in_list_view": 1,
+            "translatable": 1,
+            "columns": 2,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Float",
+            "label": "Received Qty Saved",
+            "fieldname": "received_qty_saved",
+            "insert_after": "mrp",
+            "read_only": 1,
+            "no_copy": 1,
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Skipped",
+            "fieldname": "skipped",
+            "insert_after": "mobile_app_stuff",
+            "no_copy": 1,
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Int",
+            "label": "Tax Rate",
+            "fieldname": "tax_rate",
+            "insert_after": "gst_treatment",
+            "fetch_from": "item_tax_template.tax_rate",
+            "ignore_user_permissions": 1,
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

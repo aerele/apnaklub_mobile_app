@@ -1,0 +1,44 @@
+{
+    "Stock Reconciliation": [
+        {
+            "fieldtype": "Data",
+            "label": "Mail Id",
+            "fieldname": "custom_mail_id",
+            "insert_after": "dimension_col_break",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Select",
+            "label": "Reason",
+            "fieldname": "custom_reason",
+            "insert_after": "trip_id",
+            "options": "\nChange Expiry Date",
+            "no_copy": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Trip ID",
+            "fieldname": "trip_id",
+            "insert_after": "purpose",
+            "in_list_view": 1,
+            "in_standard_filter": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Workflow State",
+            "fieldname": "workflow_state",
+            "options": "Workflow State",
+            "hidden": 1,
+            "no_copy": 1,
+            "allow_on_submit": 1,
+            "in_list_view": 1,
+            "width": "1",
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

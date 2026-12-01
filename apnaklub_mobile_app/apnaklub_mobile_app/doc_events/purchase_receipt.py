@@ -1,4 +1,6 @@
 import frappe
+from frappe.query_builder.functions import IfNull, Sum
+from pypika.terms import Bracket
 from frappe.utils import flt
 
 def validate(self, method):
@@ -28,22 +30,29 @@ def set_target_warehouse(self):
 
 def update_received_qty_in_po_item(self):
 	po = self.items[0].purchase_order
-	frappe.db.sql(f"""
-		update `tabPurchase Order Item` as poi set 
-		poi.received_qty_saved = (select IFNULL(sum(pri.qty), 0) from `tabPurchase Receipt Item` as pri where pri.purchase_order_item = poi.name and pri.docstatus = 0 and pri.purchase_order = '{po}')
-		where poi.parent = '{po}'
-	""")
+	poi = frappe.qb.DocType("Purchase Order Item")
+	pri = frappe.qb.DocType("Purchase Receipt Item")
+	saved_qty = (
+		frappe.qb.from_(pri)
+		.select(IfNull(Sum(pri.qty), 0))
+		.where((pri.purchase_order_item == poi.name) & (pri.docstatus == 0) & (pri.purchase_order == po))
+	)
+	# Bracket: QB does not wrap a subquery used as a SET value.
+	frappe.qb.update(poi).set(poi.received_qty_saved, Bracket(saved_qty)).where(poi.parent == po).run()
 	total_received_count , pr_submitted_count= frappe.db.get_value("Purchase Order Item",{'parent': po,'docstatus':['!=',2]},['sum(received_qty_saved)' or 0,'sum(received_qty)' or 0])
 	frappe.db.set_value("Purchase Order", po, {'total_received_count': flt(total_received_count), 'pr_submitted_count': flt(pr_submitted_count)})
 	
 def update_received_qty_in_delivery_note(self):
 	if self.is_internal_supplier:
 		dn = frappe.db.get_value("Delivery Note Item",self.items[0].delivery_note_item,'parent')
-		frappe.db.sql(f"""
-			update `tabDelivery Note Item` as dni set 
-			dni.internal_received_qty = (select IFNULL(sum(pri.qty), 0) from `tabPurchase Receipt Item` as pri where pri.delivery_note_item = dni.name and pri.docstatus = 0)
-			where dni.parent = '{dn}'
-		""")
+		dni = frappe.qb.DocType("Delivery Note Item")
+		pri = frappe.qb.DocType("Purchase Receipt Item")
+		received_qty = (
+			frappe.qb.from_(pri)
+			.select(IfNull(Sum(pri.qty), 0))
+			.where((pri.delivery_note_item == dni.name) & (pri.docstatus == 0))
+		)
+		frappe.qb.update(dni).set(dni.internal_received_qty, Bracket(received_qty)).where(dni.parent == dn).run()
 		total_internal_received_qty, pr_submitted_count = frappe.db.get_value("Delivery Note Item",{'parent': dn,'docstatus':['!=',2]},['sum(internal_received_qty)' or 0,'sum(received_qty)' or 0])
 		
 		dn_detail = frappe.db.get_value("Delivery Note",dn,['sum(total_qty) as total_qty','sum(total_returned_qty) as total_returned_qty'],as_dict=True)

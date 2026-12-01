@@ -1,0 +1,12 @@
+{
+    "Packing Slip": [
+        {
+            "doctype": "Packing Slip",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "MAT-PAC-.YYYY.-",
+            "property_type": "Text",
+            "for_doctype": false
+        }
+    ]
+}

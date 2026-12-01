@@ -1,0 +1,20 @@
+{
+    "Contact": [
+        {
+            "doctype": "Contact",
+            "fieldname": null,
+            "property": "track_changes",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Contact",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        }
+    ]
+}

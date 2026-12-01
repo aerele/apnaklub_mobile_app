@@ -390,25 +390,6 @@ def get_item_details(items, sl_entries, include_uom):
 	return item_details
 
 
-def get_sle_conditions(filters):
-	conditions = []
-	if filters.get("warehouse"):
-		warehouse_condition = get_warehouse_condition(filters.get("warehouse"))
-		if warehouse_condition:
-			conditions.append(warehouse_condition)
-	if filters.get("voucher_no"):
-		conditions.append("voucher_no=%(voucher_no)s")
-	if filters.get("batch_no"):
-		conditions.append("batch_no=%(batch_no)s")
-	if filters.get("project"):
-		conditions.append("project=%(project)s")
-
-	for dimension in get_inventory_dimensions():
-		if filters.get(dimension.fieldname):
-			conditions.append(f"{dimension.fieldname} in %({dimension.fieldname})s")
-
-	return "and {}".format(" and ".join(conditions)) if conditions else ""
-
 def get_child_warehouse(warehouse):
 	lft, rgt = frappe.db.get_value("Warehouse", warehouse, ["lft", "rgt"])
 	child_warehouse_list = frappe.db.sql(
@@ -424,13 +405,6 @@ def get_child_warehouse(warehouse):
 def get_opening_balance(filters, columns, sl_entries):
 	if not (filters.item_code and filters.warehouse and filters.from_date):
 		return
-	from erpnext.stock.utils import (
-		get_combine_datetime,
-		get_incoming_outgoing_rate_for_cancel,
-		get_incoming_rate,
-		get_or_make_bin,
-		get_valuation_method,
-	)
 	from erpnext.stock.stock_ledger import get_previous_sle
 	child = get_child_warehouse(filters.warehouse)
 	opening_qty = 0
@@ -466,15 +440,6 @@ def get_opening_balance(filters, columns, sl_entries):
 	}
 
 	return row
-
-
-def get_warehouse_condition(warehouse):
-	warehouse_details = frappe.db.get_value("Warehouse", warehouse, ["lft", "rgt"], as_dict=1)
-	if warehouse_details:
-		return f" exists (select name from `tabWarehouse` wh \
-			where wh.lft >= {warehouse_details.lft} and wh.rgt <= {warehouse_details.rgt} and warehouse = wh.name)"
-
-	return ""
 
 
 def get_item_group_condition(item_group, item_table=None):

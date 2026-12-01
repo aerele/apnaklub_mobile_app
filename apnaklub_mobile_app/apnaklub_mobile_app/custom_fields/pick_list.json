@@ -1,0 +1,230 @@
+{
+    "Pick List": [
+        {
+            "fieldtype": "Datetime",
+            "label": "Assigned Time",
+            "fieldname": "assigned_time",
+            "insert_after": "assigned_user",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Assigned User",
+            "fieldname": "assigned_user",
+            "insert_after": "column_break_bjke3",
+            "options": "User",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Column Break",
+            "fieldname": "column_break_8",
+            "insert_after": "total_item_count",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Column Break",
+            "fieldname": "column_break_bjke3",
+            "insert_after": "submit_time",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Int",
+            "label": "API Call Count",
+            "fieldname": "api_call_count",
+            "insert_after": "pick_manually",
+            "default": "0",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Route Name",
+            "fieldname": "route_name",
+            "read_only": 1,
+            "in_list_view": 1,
+            "in_standard_filter": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Long Text",
+            "label": "Customer Order IDs",
+            "fieldname": "customer_order_ids",
+            "insert_after": "is_internal_customer",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Select",
+            "label": "Delivery Note Status",
+            "fieldname": "delivery_note_status",
+            "insert_after": "section_break_dnwpq",
+            "options": "\nDelivery Note Created\nDelivery Note Submitted\nDelivery Note Cancelled",
+            "no_copy": 1,
+            "in_list_view": 1,
+            "in_standard_filter": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Currency",
+            "label": "Order Value",
+            "fieldname": "grand_total",
+            "insert_after": "section_break_817w3",
+            "read_only": 1,
+            "in_list_view": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "In-Transit Warehouse",
+            "fieldname": "intransit_warehouse",
+            "insert_after": "consider_rejected_warehouses",
+            "options": "Warehouse",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Is Internal Customer",
+            "fieldname": "is_internal_customer",
+            "insert_after": "po_id",
+            "fetch_from": "sales_order.is_internal_customer",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "label": "More Info",
+            "fieldname": "more_info",
+            "insert_after": "shipping_address",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Order ID",
+            "fieldname": "order_id",
+            "insert_after": "customer_name",
+            "read_only": 1,
+            "in_list_view": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Pincode",
+            "fieldname": "pincode",
+            "insert_after": "grand_total",
+            "fetch_from": "shipping_address_name.pincode",
+            "read_only": 1,
+            "in_standard_filter": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "PO ID",
+            "fieldname": "po_id",
+            "insert_after": "order_id",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Sales Order",
+            "fieldname": "sales_order",
+            "insert_after": "column_break_4",
+            "options": "Sales Order",
+            "hidden": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Datetime",
+            "label": "Save Time",
+            "fieldname": "save_time",
+            "insert_after": "more_info",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "fieldname": "section_break_817w3",
+            "insert_after": "status",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "label": "section_break_998",
+            "fieldname": "section_break_998",
+            "insert_after": "api_call_count",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "fieldname": "section_break_999",
+            "insert_after": "total_picked_item_count",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "fieldname": "section_break_dnwpq",
+            "insert_after": "route_name",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "fieldname": "section_break_ke9js",
+            "insert_after": "delivery_note_status",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Small Text",
+            "label": "shipping_address",
+            "fieldname": "shipping_address",
+            "insert_after": "shipping_address_name",
+            "read_only": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "shipping_address_name",
+            "fieldname": "shipping_address_name",
+            "insert_after": "pincode",
+            "options": "Address",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Datetime",
+            "label": "Submit Time",
+            "fieldname": "submit_time",
+            "insert_after": "save_time",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Float",
+            "label": "Total Item Count",
+            "fieldname": "total_item_count",
+            "insert_after": "section_break_15",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Float",
+            "label": "Total Picked Item Count",
+            "fieldname": "total_picked_item_count",
+            "insert_after": "column_break_8",
+            "read_only": 1,
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Date",
+            "fieldname": "transaction_date",
+            "insert_after": "work_order",
+            "fetch_from": "sales_order.transaction_date",
+            "in_list_view": 1,
+            "in_standard_filter": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

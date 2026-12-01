@@ -1,0 +1,12 @@
+{
+    "User Document Type": [
+        {
+            "fieldtype": "Data",
+            "label": "Employee",
+            "fieldname": "custom_employee",
+            "insert_after": "document_type",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

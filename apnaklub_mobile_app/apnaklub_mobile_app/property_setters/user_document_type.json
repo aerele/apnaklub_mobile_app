@@ -1,0 +1,20 @@
+{
+    "User Document Type": [
+        {
+            "doctype": "User Document Type",
+            "fieldname": null,
+            "property": "field_order",
+            "value": "[\"document_type\", null, \"column_break_2\", \"is_custom\", \"permissions_section\", \"read\", \"write\", \"create\", \"column_break_8\", \"submit\", \"cancel\", \"amend\", \"delete\"]",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "User Document Type",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        }
+    ]
+}

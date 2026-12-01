@@ -1,0 +1,12 @@
+{
+    "Budget": [
+        {
+            "doctype": "Budget",
+            "fieldname": "budget_against",
+            "property": "options",
+            "value": "\nCost Center\nProject\n",
+            "property_type": "Text",
+            "for_doctype": false
+        }
+    ]
+}

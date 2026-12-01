@@ -9,7 +9,7 @@ def after_migrate():
 
 def create_custom_fields():
 	CUSTOM_FIELDS = {}
-	path = os.path.join(os.path.dirname(__file__), "apnaklub_mobile_app/custom_fields")
+	path = os.path.join(os.path.dirname(__file__), "apnaklub_mobile_app/custom_fields")																				
 	for file in os.listdir(path):
 		with open(os.path.join(path, file), "r") as f:
 			CUSTOM_FIELDS.update(json.load(f))
@@ -19,7 +19,7 @@ def create_custom_fields():
 
 
 def create_property_setter():
-	print("Creating/Updating Property Setters....")
+	frappe.logger("apnaklub_mobile_app").info("Creating/Updating Property Setters")
 	path = os.path.join(os.path.dirname(__file__), "apnaklub_mobile_app/property_setters")
 	for file in os.listdir(path):
 		with open(os.path.join(path, file), "r") as f:

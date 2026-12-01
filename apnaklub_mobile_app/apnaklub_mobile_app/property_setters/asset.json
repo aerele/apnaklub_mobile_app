@@ -1,0 +1,12 @@
+{
+    "Asset": [
+        {
+            "doctype": "Asset",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "ACC-ASS-.YYYY.-",
+            "property_type": "Text",
+            "for_doctype": false
+        }
+    ]
+}

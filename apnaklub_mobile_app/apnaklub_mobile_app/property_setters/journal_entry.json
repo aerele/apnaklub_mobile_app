@@ -1,0 +1,28 @@
+{
+    "Journal Entry": [
+        {
+            "doctype": "Journal Entry",
+            "fieldname": null,
+            "property": "make_attachments_public",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Journal Entry",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Journal Entry",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "ACC-JV-.YYYY.-",
+            "property_type": "Text",
+            "for_doctype": false
+        }
+    ]
+}

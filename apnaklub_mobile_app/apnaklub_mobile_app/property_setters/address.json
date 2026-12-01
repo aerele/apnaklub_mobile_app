@@ -1,0 +1,36 @@
+{
+    "Address": [
+        {
+            "doctype": "Address",
+            "fieldname": null,
+            "property": "autoname",
+            "value": "format:ADDR-{address_id}",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Address",
+            "fieldname": null,
+            "property": "naming_rule",
+            "value": "Expression",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Address",
+            "fieldname": null,
+            "property": "track_changes",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Address",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        }
+    ]
+}

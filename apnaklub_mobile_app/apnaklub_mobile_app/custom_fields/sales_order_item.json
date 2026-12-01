@@ -1,0 +1,40 @@
+{
+    "Sales Order Item": [
+        {
+            "fieldtype": "Link",
+            "label": "Main Item Code",
+            "fieldname": "main_item_code",
+            "insert_after": "section_break_5",
+            "options": "Item",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "In-Transit Warehouse",
+            "fieldname": "intransit_warehouse",
+            "insert_after": "target_warehouse",
+            "options": "Warehouse",
+            "fetch_from": "parent.intransit_warehouse",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "MRP",
+            "fieldname": "mrp",
+            "insert_after": "pack",
+            "fetch_from": "item_code.mrp",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Pack",
+            "fieldname": "pack",
+            "insert_after": "purchase_order_item",
+            "fetch_from": "item_code.freebie_article",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

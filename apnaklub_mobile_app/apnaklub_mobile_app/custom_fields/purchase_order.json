@@ -1,44 +1,187 @@
 {
     "Purchase Order": [
         {
-            "fieldname": "custom_department",
-            "fieldtype": "Link",
-            "label": "Department",
-            "insert_after": "get_items_from_open_material_requests",
-            "options": "Department",
+            "fieldtype": "Column Break",
+            "fieldname": "column_break_chdqn",
+            "insert_after": "total_qty_count",
             "module": "Apnaklub Mobile App"
         },
         {
-            "fieldname": "custom_approver_1",
             "fieldtype": "Link",
             "label": "Approver 1",
+            "fieldname": "custom_approver_1",
             "insert_after": "schedule_date",
             "options": "User",
             "module": "Apnaklub Mobile App"
         },
         {
-            "fieldname": "custom_approver_2",
             "fieldtype": "Link",
             "label": "Approver 2",
+            "fieldname": "custom_approver_2",
             "insert_after": "custom_department",
             "options": "User",
             "module": "Apnaklub Mobile App"
         },
         {
-            "fieldname": "custom_reopen",
+            "fieldtype": "Check",
+            "label": "Auto Mail",
+            "fieldname": "custom_auto_mail",
+            "insert_after": "custom_column_break_isrmq",
+            "no_copy": 1,
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Auto Mail Updated",
+            "fieldname": "custom_auto_mail_updated",
+            "insert_after": "custom_column_break_eb2ge",
+            "no_copy": 1,
+            "allow_on_submit": 1,
+            "description": "Please update the table before checking this box to send the mail",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Closed Email Check",
+            "fieldname": "custom_closed_email_check",
+            "insert_after": "custom_column_break_rsqss",
+            "no_copy": 1,
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Column Break",
+            "fieldname": "custom_column_break_eb2ge",
+            "insert_after": "custom_auto_mail",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Column Break",
+            "fieldname": "custom_column_break_isrmq",
+            "insert_after": "custom_remark",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Column Break",
+            "fieldname": "custom_column_break_jwkjy",
+            "insert_after": "custom_closed_email_check",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Column Break",
+            "fieldname": "custom_column_break_rsqss",
+            "insert_after": "custom_auto_mail_updated",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Department",
+            "fieldname": "custom_department",
+            "insert_after": "get_items_from_open_material_requests",
+            "options": "Department",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "PO budgeting Enable",
+            "fieldname": "custom_po_budgeting_enable",
+            "insert_after": "submitted_mobile",
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Remarks",
+            "fieldname": "custom_remark",
+            "insert_after": "submitted_mobile",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
             "fieldtype": "Select",
             "label": "Open-Close",
+            "fieldname": "custom_reopen",
             "insert_after": "custom_approver_2",
-            "is_hidden": 1,
             "options": "0\n1\n2",
             "module": "Apnaklub Mobile App"
         },
         {
-            "fieldname": "custom_po_budgeting_enable",
+            "fieldtype": "Data",
+            "label": "Secondary Supplier Email",
+            "fieldname": "custom_supplier_email_2",
+            "insert_after": "contact_email",
+            "options": "Email",
+            "allow_on_submit": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Tertiary Supplier Email",
+            "fieldname": "custom_supplier_email_3",
+            "insert_after": "custom_supplier_email_2",
+            "options": "Email",
+            "allow_on_submit": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
             "fieldtype": "Check",
-            "label": "PO budgeting Enable",
-            "insert_after": "submitted_mobile",
-            "allow_on_submit":1,
+            "label": "Warning Email Check",
+            "fieldname": "custom_warning_email_check",
+            "insert_after": "custom_column_break_jwkjy",
+            "no_copy": 1,
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Parent Warehouse",
+            "fieldname": "parent_warehouse",
+            "insert_after": "items_col_break",
+            "options": "Warehouse",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Float",
+            "label": "PR Submitted Count",
+            "fieldname": "pr_submitted_count",
+            "insert_after": "total_received_count",
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "fieldname": "section_break_oecy9",
+            "insert_after": "pr_submitted_count",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Submitted (Mobile)",
+            "fieldname": "submitted_mobile",
+            "insert_after": "custom_warning_email_check",
+            "no_copy": 1,
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Float",
+            "label": "Total Qty Count",
+            "fieldname": "total_qty_count",
+            "insert_after": "items_section",
+            "read_only": 1,
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Float",
+            "label": "Total Received Count",
+            "fieldname": "total_received_count",
+            "insert_after": "column_break_chdqn",
+            "read_only": 1,
+            "no_copy": 1,
             "module": "Apnaklub Mobile App"
         }
     ]

@@ -1,0 +1,80 @@
+{
+    "Sales Invoice": [
+        {
+            "fieldtype": "Column Break",
+            "fieldname": "custom_column_break_oqq6s",
+            "insert_after": "custom_parent_warehouse_abbr",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Parent Warehouse Abbreviation",
+            "fieldname": "custom_parent_warehouse_abbr",
+            "insert_after": "parent_warehouse",
+            "fetch_from": "parent_warehouse.custom_parent_warehouse_abbr",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Route Name",
+            "fieldname": "route_name",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "fieldname": "custom_section_break_t2qs2",
+            "insert_after": "po_id",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "fieldname": "custom_section_break_zisbg",
+            "insert_after": "ewaybill",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Long Text",
+            "label": "Customer Order IDs",
+            "fieldname": "customer_order_ids",
+            "insert_after": "custom_section_break_zisbg",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Delivery Note",
+            "fieldname": "delivery_note",
+            "insert_after": "custom_column_break_oqq6s",
+            "options": "Delivery Note",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Order ID",
+            "fieldname": "order_id",
+            "insert_after": "delivery_note",
+            "read_only": 1,
+            "in_list_view": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Parent Warehouse",
+            "fieldname": "parent_warehouse",
+            "insert_after": "customer_order_ids",
+            "options": "Warehouse",
+            "fetch_from": "delivery_note.parent_warehouse",
+            "reqd": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "PO ID",
+            "fieldname": "po_id",
+            "insert_after": "order_id",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

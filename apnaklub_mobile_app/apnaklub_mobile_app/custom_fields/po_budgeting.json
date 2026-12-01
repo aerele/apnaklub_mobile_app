@@ -1,13 +1,13 @@
 {
     "PO Budgeting": [
         {
-            "fieldname": "custom_fiscal_year",
             "fieldtype": "Link",
             "label": "Fiscal Year",
+            "fieldname": "custom_fiscal_year",
             "insert_after": "department",
             "options": "Fiscal Year",
-            "module": "Apnaklub Mobile App",
-            "read_only_depends_on":"eval:!doc.__islocal"
+            "read_only_depends_on": "eval:!doc.__islocal",
+            "module": "Apnaklub Mobile App"
         }
     ]
 }

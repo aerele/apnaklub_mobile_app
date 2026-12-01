@@ -1,0 +1,12 @@
+{
+    "Material Request": [
+        {
+            "doctype": "Material Request",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "MAT-MR-.YYYY.-",
+            "property_type": "Text",
+            "for_doctype": false
+        }
+    ]
+}

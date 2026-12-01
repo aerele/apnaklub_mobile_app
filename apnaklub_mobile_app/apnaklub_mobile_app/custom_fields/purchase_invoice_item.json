@@ -1,0 +1,40 @@
+{
+    "Purchase Invoice Item": [
+        {
+            "fieldtype": "Check",
+            "label": "Is Stock Item",
+            "fieldname": "custom_is_stock_item",
+            "insert_after": "item_code",
+            "fetch_from": "item_code.is_stock_item",
+            "read_only": 1,
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Pack",
+            "fieldname": "freebie_article",
+            "insert_after": "mrp",
+            "fetch_from": "item_code.freebie_article",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "MRP",
+            "fieldname": "mrp",
+            "insert_after": "amount",
+            "fetch_from": "item_code.mrp",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Int",
+            "label": "Tax Rate",
+            "fieldname": "tax_rate",
+            "insert_after": "item_tax_template",
+            "fetch_from": "item_tax_template.tax_rate",
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

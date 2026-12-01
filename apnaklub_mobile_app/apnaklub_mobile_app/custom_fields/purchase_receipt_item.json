@@ -1,0 +1,115 @@
+{
+    "Purchase Receipt Item": [
+        {
+            "fieldtype": "Section Break",
+            "label": "Batch",
+            "fieldname": "batch",
+            "insert_after": "include_exploded_items",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Date",
+            "label": "Batch Expiry Date",
+            "fieldname": "batch_expiry_date",
+            "insert_after": "batch_manufacturing_date",
+            "fetch_from": "batch_no.expiry_date",
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Date",
+            "label": "Batch Manufacturing Date",
+            "fieldname": "batch_manufacturing_date",
+            "insert_after": "batch_no",
+            "fetch_from": "batch_no.manufacturing_date",
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Int",
+            "label": "Casepack",
+            "fieldname": "custom_casepack",
+            "insert_after": "uom",
+            "fetch_from": "item_code.custom_casepack",
+            "read_only": 1,
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Is Stock Item",
+            "fieldname": "custom_is_stock_item",
+            "insert_after": "barcode",
+            "fetch_from": "item_code.is_stock_item",
+            "read_only": 1,
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Final Rate Set",
+            "fieldname": "final_rate_set",
+            "insert_after": "skipped",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Pack",
+            "fieldname": "freebie_article",
+            "insert_after": "mrp",
+            "fetch_from": "item_code.freebie_article",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Percent",
+            "label": "Item Shelf Life during GRN",
+            "fieldname": "item_shelf_life_during_grn",
+            "insert_after": "batch_expiry_date",
+            "fetch_from": "batch_no.item_shelf_life_during_grn",
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "label": "Mobile App Stuff",
+            "fieldname": "mobile_app_stuff",
+            "insert_after": "sales_order_item",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "MRP",
+            "fieldname": "mrp",
+            "insert_after": "brand",
+            "fetch_from": "item_code.mrp",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Parent SKU",
+            "fieldname": "parent_sku",
+            "insert_after": "freebie_article",
+            "fetch_from": "item_code.parent_name",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "fieldname": "section_break_j6afo",
+            "insert_after": "item_shelf_life_during_grn",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Skipped",
+            "fieldname": "skipped",
+            "insert_after": "mobile_app_stuff",
+            "no_copy": 1,
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

@@ -1,0 +1,28 @@
+{
+    "Stock Reconciliation": [
+        {
+            "doctype": "Stock Reconciliation",
+            "fieldname": null,
+            "property": "field_order",
+            "value": "[\"workflow_state\", \"naming_series\", \"company\", \"purpose\", \"trip_id\", \"custom_reason\", \"col1\", \"posting_date\", \"posting_time\", \"set_posting_time\", \"section_break_8\", \"set_warehouse\", \"section_break_22\", \"scan_barcode\", \"column_break_12\", \"scan_mode\", \"sb9\", \"items\", \"section_break_9\", \"expense_account\", \"column_break_13\", \"difference_amount\", \"amended_from\", \"accounting_dimensions_section\", \"cost_center\", \"dimension_col_break\", \"custom_mail_id\"]",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Stock Reconciliation",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Stock Reconciliation",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "MAT-RECO-.YYYY.-",
+            "property_type": "Text",
+            "for_doctype": false
+        }
+    ]
+}

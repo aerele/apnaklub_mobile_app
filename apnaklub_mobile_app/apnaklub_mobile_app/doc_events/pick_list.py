@@ -1,4 +1,4 @@
-import frappe, asyncio
+import frappe
 from frappe import _
 from frappe.utils import flt, get_link_to_form, get_datetime
 from itertools import groupby
@@ -22,6 +22,8 @@ def before_save(self, method):
 	self.total_picked_item_count = len(item_pick_list)
 
 def validate(self, method):
+	if not self.get("locations"):
+		frappe.throw(_("No items available to pick. Check stock in the selected warehouse."))
 	validate_sales_order(self)
 	update_sales_order_on_validate(self)
 	#set_assign_to(self)
@@ -44,15 +46,21 @@ def on_submit(self, method):
 			if frappe.db.get_single_value("Apnaklub Settings",'create_dn_and_si_in_background'):
 				frappe.enqueue(
 					"apnaklub_mobile_app.apnaklub_mobile_app.doc_events.pick_list.enqueue_delivery_note",
-					name=self.name,queue="long",timeout=4000)
+					name=self.name,queue="long",timeout=4000,
+					enqueue_after_commit=True)
 			else:
-				enqueue_delivery_note(self.name)
+				make_and_submit_delivery_note(self.name)
+
+def make_and_submit_delivery_note(name):
+	dn = create_delivery_note(name)
+	dn.submit()
 
 def enqueue_delivery_note(name):
+	"""Background job only. Inside the Pick List submit a rollback would undo the
+	submit itself, so there the error is left to stop the submit instead."""
 	try:
-		dn = create_delivery_note(name)
-		dn.submit()
-	except Exception as e:
+		make_and_submit_delivery_note(name)
+	except Exception:
 		frappe.db.rollback()
 		frappe.log_error(
 			title=f"Delivery Note Creation Failed for Pick List {name}",
@@ -93,6 +101,7 @@ def remove_unpick_item_rows(self):
 
 @frappe.whitelist()
 def create_delivery_note(source_name, target_doc=None):
+	frappe.has_permission("Pick List", "read", source_name, throw=True)
 	pick_list = frappe.get_doc("Pick List", source_name)
 	validate_item_locations(pick_list)
 	sales_dict = dict()
@@ -151,6 +160,8 @@ def create_dn_with_so(sales_dict, pick_list):
 	return delivery_note
 
 def map_pl_locations(pick_list, item_mapper, delivery_note, sales_order=None):
+	# Same answer for every row of this sales order, so ask once.
+	is_internal_customer = frappe.get_value("Sales Order", sales_order, "is_internal_customer")
 
 	for location in pick_list.locations:
 		if location.sales_order != sales_order or location.product_bundle_item:
@@ -171,7 +182,7 @@ def map_pl_locations(pick_list, item_mapper, delivery_note, sales_order=None):
 			dn_item.qty = flt(location.picked_qty) / (flt(location.conversion_factor) or 1)
 			dn_item.batch_no = location.batch_no
 			dn_item.serial_no = location.serial_no
-			if frappe.get_value("Sales Order", sales_order, "is_internal_customer"): # custom change
+			if is_internal_customer: # custom change
 				#dn_item.warehouse = pick_list.parent_warehouse
 				dn_item.target_warehouse = pick_list.intransit_warehouse
 

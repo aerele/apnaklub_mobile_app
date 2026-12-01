@@ -1,0 +1,52 @@
+{
+    "Customer": [
+        {
+            "doctype": "Customer",
+            "fieldname": null,
+            "property": "autoname",
+            "value": "format:CUST-{customer_identification_number}",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Customer",
+            "fieldname": null,
+            "property": "naming_rule",
+            "value": "Expression",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Customer",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Customer",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "CUST-.YYYY.-",
+            "property_type": "Text",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Customer",
+            "fieldname": "naming_series",
+            "property": "hidden",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Customer",
+            "fieldname": "naming_series",
+            "property": "reqd",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        }
+    ]
+}

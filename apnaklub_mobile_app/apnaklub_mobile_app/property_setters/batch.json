@@ -1,0 +1,20 @@
+{
+    "Batch": [
+        {
+            "doctype": "Batch",
+            "fieldname": null,
+            "property": "autoname",
+            "value": "naming_series:",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Batch",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        }
+    ]
+}

@@ -1,0 +1,16 @@
+{
+    "Payment Entry Reference": [
+        {
+            "fieldtype": "Data",
+            "label": "Order ID",
+            "fieldname": "order_id",
+            "insert_after": "reference_name",
+            "fetch_from": "reference_name.order_id",
+            "allow_on_submit": 1,
+            "in_list_view": 1,
+            "in_standard_filter": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

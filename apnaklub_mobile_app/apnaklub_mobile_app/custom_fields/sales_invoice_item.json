@@ -1,0 +1,40 @@
+{
+    "Sales Invoice Item": [
+        {
+            "fieldtype": "Int",
+            "label": "Cess Tax",
+            "fieldname": "cess_tax",
+            "insert_after": "tax_rate",
+            "fetch_from": "item_tax_template.cess_rate",
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Main Item Code",
+            "fieldname": "main_item_code",
+            "insert_after": "item_name",
+            "options": "Item",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "MRP",
+            "fieldname": "mrp",
+            "insert_after": "item_group",
+            "fetch_from": "item_code.mrp",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Int",
+            "label": "Tax Rate",
+            "fieldname": "tax_rate",
+            "insert_after": "item_tax_template",
+            "fetch_from": "item_tax_template.tax_rate",
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

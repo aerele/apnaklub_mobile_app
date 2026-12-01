@@ -1,0 +1,124 @@
+{
+    "Pick List": [
+        {
+            "doctype": "Pick List",
+            "fieldname": null,
+            "property": "allow_auto_repeat",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Pick List",
+            "fieldname": null,
+            "property": "field_order",
+            "value": "[\"route_name\", \"section_break_dnwpq\", \"delivery_note_status\", \"section_break_ke9js\", \"naming_series\", \"company\", \"purpose\", \"customer\", \"customer_name\", \"order_id\", \"po_id\", \"is_internal_customer\", \"customer_order_ids\", \"work_order\", \"transaction_date\", \"material_request\", \"for_qty\", \"column_break_4\", \"sales_order\", \"parent_warehouse\", \"consider_rejected_warehouses\", \"intransit_warehouse\", \"get_item_locations\", \"pick_manually\", \"api_call_count\", \"section_break_998\", \"section_break_6\", \"scan_barcode\", \"column_break_13\", \"scan_mode\", \"prompt_qty\", \"section_break_15\", \"total_item_count\", \"column_break_8\", \"total_picked_item_count\", \"section_break_999\", \"locations\", \"amended_from\", \"print_settings_section\", \"group_same_items\", \"auto_repeat\", \"status\", \"section_break_817w3\", \"grand_total\", \"pincode\", \"shipping_address_name\", \"shipping_address\", \"more_info\", \"save_time\", \"submit_time\", \"column_break_bjke3\", \"assigned_user\", \"assigned_time\"]",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Pick List",
+            "fieldname": null,
+            "property": "quick_entry",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Pick List",
+            "fieldname": null,
+            "property": "track_changes",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Pick List",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Pick List",
+            "fieldname": "locations",
+            "property": "allow_bulk_edit",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Pick List",
+            "fieldname": "locations",
+            "property": "reqd",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Pick List",
+            "fieldname": "order_id",
+            "property": "search_index",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Pick List",
+            "fieldname": "parent_warehouse",
+            "property": "fetch_from",
+            "value": "sales_order.set_warehouse",
+            "property_type": "Small Text",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Pick List",
+            "fieldname": "parent_warehouse",
+            "property": "in_standard_filter",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Pick List",
+            "fieldname": "purpose",
+            "property": "default",
+            "value": "Delivery",
+            "property_type": "Text",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Pick List",
+            "fieldname": "purpose",
+            "property": "read_only",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Pick List",
+            "fieldname": "sales_order",
+            "property": "search_index",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Pick List",
+            "fieldname": "status",
+            "property": "hidden",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Pick List",
+            "fieldname": "status",
+            "property": "report_hide",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        }
+    ]
+}

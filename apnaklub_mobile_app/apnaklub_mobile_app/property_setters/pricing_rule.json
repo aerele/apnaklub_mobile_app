@@ -1,0 +1,20 @@
+{
+    "Pricing Rule": [
+        {
+            "doctype": "Pricing Rule",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "PRLE-.####",
+            "property_type": "Text",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Pricing Rule",
+            "fieldname": "naming_series",
+            "property": "default",
+            "value": "PRLE-.####",
+            "property_type": "Text",
+            "for_doctype": false
+        }
+    ]
+}

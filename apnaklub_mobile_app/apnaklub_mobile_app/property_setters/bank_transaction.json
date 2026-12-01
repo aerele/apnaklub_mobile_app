@@ -1,0 +1,20 @@
+{
+    "Bank Transaction": [
+        {
+            "doctype": "Bank Transaction",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "ACC-BTN-.YYYY.-",
+            "property_type": "Text",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Bank Transaction",
+            "fieldname": "naming_series",
+            "property": "default",
+            "value": "ACC-BTN-.YYYY.-",
+            "property_type": "Text",
+            "for_doctype": false
+        }
+    ]
+}

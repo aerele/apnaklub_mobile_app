@@ -1,0 +1,108 @@
+{
+    "Item": [
+        {
+            "doctype": "Item",
+            "fieldname": null,
+            "property": "field_order",
+            "value": "[\"hub_sync_id\", \"details\", \"naming_series\", \"item_code\", \"item_name\", \"item_group\", \"gst_hsn_code\", \"stock_uom\", \"column_break0\", \"disabled\", \"allow_alternative_item\", \"is_stock_item\", \"has_variants\", \"include_item_in_manufacturing\", \"opening_stock\", \"valuation_rate\", \"standard_rate\", \"is_fixed_asset\", \"auto_create_assets\", \"is_grouped_asset\", \"asset_category\", \"asset_naming_series\", \"over_delivery_receipt_allowance\", \"over_billing_allowance\", \"parent_id\", \"parent_name\", \"custom_shrink_wrap_qty\", \"custom_casepack\", \"has_mfg_code\", \"mrp\", \"freebie_article\", \"image\", \"section_break_11\", \"description\", \"brand\", \"dashboard_tab\", \"inventory_section\", \"inventory_settings_section\", \"shelf_life_in_days\", \"end_of_life\", \"default_material_request_type\", \"valuation_method\", \"column_break1\", \"warranty_period\", \"weight_per_unit\", \"weight_uom\", \"allow_negative_stock\", \"sb_barcodes\", \"barcodes\", \"reorder_section\", \"reorder_levels\", \"unit_of_measure_conversion\", \"uoms\", \"serial_nos_and_batches\", \"has_batch_no\", \"create_new_batch\", \"batch_number_series\", \"has_expiry_date\", \"retain_sample\", \"sample_quantity\", \"column_break_37\", \"has_serial_no\", \"serial_no_series\", \"variants_section\", \"variant_of\", \"variant_based_on\", \"attributes\", \"accounting\", \"deferred_accounting_section\", \"item_defaults\", \"purchasing_tab\", \"purchase_uom\", \"min_order_qty\", \"safety_stock\", \"is_purchase_item\", \"purchase_details_cb\", \"lead_time_days\", \"last_purchase_rate\", \"is_customer_provided_item\", \"customer\", \"supplier_details\", \"delivered_by_supplier\", \"column_break2\", \"supplier_items\", \"enable_deferred_expense\", \"no_of_months_exp\", \"column_break_9s9o\", \"foreign_trade_details\", \"country_of_origin\", \"column_break_59\", \"customs_tariff_number\", \"sales_details\", \"sales_uom\", \"grant_commission\", \"is_sales_item\", \"column_break3\", \"max_discount\", \"enable_deferred_revenue\", \"no_of_months\", \"section_break_avcp\", \"customer_details\", \"customer_items\", \"item_tax_section_break\", \"is_ineligible_for_itc\", \"taxes\", \"quality_tab\", \"inspection_required_before_purchase\", \"quality_inspection_template\", \"inspection_required_before_delivery\", \"manufacturing\", \"is_sub_contracted_item\", \"default_bom\", \"column_break_74\", \"customer_code\", \"default_item_manufacturer\", \"default_manufacturer_part_no\", \"published_in_website\", \"total_projected_qty\"]",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Item",
+            "fieldname": null,
+            "property": "search_fields",
+            "value": "item_name,description,item_group,customer_code,freebie_article,mrp,parent_name",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Item",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Item",
+            "fieldname": "default_discount_account",
+            "property": "hidden",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Item",
+            "fieldname": "has_variants",
+            "property": "in_standard_filter",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Item",
+            "fieldname": "item_code",
+            "property": "hidden",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Item",
+            "fieldname": "item_code",
+            "property": "reqd",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Item",
+            "fieldname": "item_group",
+            "property": "in_list_view",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Item",
+            "fieldname": "item_group",
+            "property": "in_standard_filter",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Item",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "STO-ITEM-.YYYY.-",
+            "property_type": "Text",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Item",
+            "fieldname": "naming_series",
+            "property": "hidden",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Item",
+            "fieldname": "naming_series",
+            "property": "reqd",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Item",
+            "fieldname": "variant_of",
+            "property": "in_standard_filter",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        }
+    ]
+}

@@ -1,0 +1,90 @@
+{
+    "Purchase Receipt": [
+        {
+            "fieldtype": "Attach",
+            "label": "Attachment",
+            "fieldname": "attachment",
+            "insert_after": "attachments",
+            "mandatory_depends_on": "eval:(doc.is_internal_supplier == 0) && (doc.workflow_state != 'Draft')",
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "label": "Attachments",
+            "fieldname": "attachments",
+            "insert_after": "custom_created_through_mobile_app",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Created Through Mobile App",
+            "fieldname": "custom_created_through_mobile_app",
+            "insert_after": "workflow_state",
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Date",
+            "label": "Invoice Date",
+            "fieldname": "custom_invoice_date",
+            "insert_after": "custom_invoice_no",
+            "mandatory_depends_on": "eval:(doc.is_internal_supplier == 0) && (doc.workflow_state != 'Draft')",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Invoice No",
+            "fieldname": "custom_invoice_no",
+            "insert_after": "purchase_order_ref",
+            "mandatory_depends_on": "eval:(doc.is_internal_supplier == 0) && (doc.workflow_state != 'Draft')",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Long Text",
+            "label": "Customer Order IDs",
+            "fieldname": "customer_order_ids",
+            "insert_after": "sec_warehouse",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Order ID",
+            "fieldname": "order_id",
+            "insert_after": "supplier_delivery_note",
+            "read_only": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Purchase Order Ref",
+            "fieldname": "purchase_order_ref",
+            "insert_after": "supplier_section",
+            "options": "Purchase Order",
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Target Warehouse",
+            "fieldname": "target_warehouse",
+            "insert_after": "set_from_warehouse",
+            "options": "Warehouse",
+            "depends_on": "eval(doc.is_internal_supplier == 1)",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Workflow State",
+            "fieldname": "workflow_state",
+            "options": "Workflow State",
+            "hidden": 1,
+            "no_copy": 1,
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

@@ -1,0 +1,58 @@
+{
+    "Batch": [
+        {
+            "fieldtype": "Check",
+            "label": "Created Through Mobile App",
+            "fieldname": "created_through_mobile_app",
+            "insert_after": "naming_series",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Float",
+            "label": "Final Rate",
+            "fieldname": "final_rate",
+            "insert_after": "incoming_rate",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Float",
+            "label": "Incoming Rate",
+            "fieldname": "incoming_rate",
+            "insert_after": "supplier",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Percent",
+            "label": "Item Shelf Life during GRN",
+            "fieldname": "item_shelf_life_during_grn",
+            "insert_after": "shelf_life_in_days",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "MFG Code",
+            "fieldname": "mfg_code",
+            "insert_after": "item_name",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Select",
+            "label": "Naming Series",
+            "fieldname": "naming_series",
+            "insert_after": "use_batchwise_valuation",
+            "options": "AK-.####",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Int",
+            "label": "Shelf Life in Days",
+            "fieldname": "shelf_life_in_days",
+            "insert_after": "mfg_code",
+            "fetch_from": "item.shelf_life_in_days",
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

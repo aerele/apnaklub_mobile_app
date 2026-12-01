@@ -1,0 +1,12 @@
+{
+    "Stock Reconciliation Item": [
+        {
+            "doctype": "Stock Reconciliation Item",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        }
+    ]
+}

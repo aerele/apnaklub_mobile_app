@@ -1,13 +1,12 @@
 import frappe
 from frappe import _
-from frappe.model.document import Document
-from frappe.utils import comma_or, flt, get_link_to_form, getdate, now, nowdate
-from erpnext.controllers.status_updater import OverAllowanceError
+from frappe.utils import flt, get_link_to_form
 
 
 @frappe.whitelist()
 def get_landed_cost_voucher_pr_items(landed_cost_voucher):
     landed_cost_voucher = frappe.get_doc("Landed Cost Voucher", landed_cost_voucher)
+    landed_cost_voucher.check_permission("read")
     items = []
     for item in landed_cost_voucher.items:
         item_name= frappe.get_value("Item",item.item_code,'item_name')

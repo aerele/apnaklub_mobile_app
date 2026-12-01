@@ -3,7 +3,9 @@ import json
 from frappe import _
 from frappe.utils import flt
 from frappe.model.mapper import get_mapped_doc
-from apnaklub_mobile_app.api.purchase_order import validate_purchase_order_item
+from frappe.model.workflow import apply_workflow, get_transitions, get_workflow_name
+from apnaklub_mobile_app.api.purchase_order import validate_parent_purchase_order, validate_purchase_order_item
+from apnaklub_mobile_app.api.barcode import get_variants
 from apnaklub_mobile_app.api.warehouse import get_batch_qty
 
 @frappe.whitelist()
@@ -11,23 +13,13 @@ def get_purchase_receipt_items():
 	if frappe.request.data:
 		request_data = json.loads(frappe.request.data)
 		if not request_data.get('purchase_order'):
-			frappe.throw("Select Purchase Order to get items.")
+			frappe.throw(_("Select Purchase Order to get items."))
 		if not frappe.has_permission("Purchase Order","read",request_data.get("purchase_order")) or not frappe.has_permission("Purchase Order","write",request_data.get("purchase_order")):
 			frappe.throw(_("Not permitted"), frappe.PermissionError)
 		if frappe.db.get_value("Purchase Order",request_data.get('purchase_order'),'docstatus') == 2:
-			frappe.throw("Purchase Order {} is Cancelled.".format(request_data.get("purchase_order")))
+			frappe.throw(_("Purchase Order {} is Cancelled.").format(request_data.get("purchase_order")))
 
-		data = frappe.db.sql(f"""
-			select pr.name as purchase_receipt, pri.name, pri.item_code, pri.item_name, pri.mrp, pri.qty, pr.workflow_state, pr.docstatus, pri.purchase_order_item,poi.qty as po_item_qty, pri.warehouse, 
-		      pri.freebie_article, pri.batch_no as batch_name, pri.batch_manufacturing_date,
-					pri.batch_expiry_date, b.created_through_mobile_app as batch_created_through_mobile_app, b.item_shelf_life_during_grn, b.batch_qty
-			from `tabPurchase Receipt Item` pri
-			join `tabPurchase Receipt` as pr ON pr.name = pri.parent
-			join `tabPurchase Order Item` as poi ON poi.name = pri.purchase_order_item
-		  join `tabBatch` as b on b.name = pri.batch_no
-			where pri.purchase_order = '{request_data.get('purchase_order')}'
-			order by pri.idx""",
-			as_dict=True)
+		data = get_receipt_items_for_po(request_data.get('purchase_order'))
 		return data
 
 @frappe.whitelist()
@@ -40,36 +32,17 @@ def get_pr_item_detail():
 		pr_item = request_data.get('purchase_receipt_item')
 
 		if not request_data.get('parent_warehouse'):
-			frappe.throw("Please define parent warehouse.")
+			frappe.throw(_("Please define parent warehouse."))
 		parent_warehouse = request_data.get('parent_warehouse')
 
-		po_detail = frappe.db.sql(f"""
-				select pr.name, pr.supplier,
-				pri.name as purchase_receipt_item, pri.item_code, pri.item_name, pri.qty, pri.mrp,
-				i.mrp, i.freebie_article, i.shelf_life_in_days,
-				pri.batch_no as batch_name, pri.batch_manufacturing_date,
-				pri.batch_expiry_date, b.created_through_mobile_app as batch_created_through_mobile_app, b.item_shelf_life_during_grn, b.batch_qty
-				from `tabPurchase Receipt` as pr
-				left join `tabPurchase Receipt Item` as pri on pri.parent = pr.name
-				left join `tabItem` as i on i.name = pri.item_code
-			  left join `tabBatch` as b on b.name = pri.batch_no
-				where pr.name = '{pr}' and pri.name = '{pr_item}'
-		""",as_dict=True)
+		po_detail = get_pr_detail(pr, pr_item)
 
 		item_code = frappe.db.get_value("Purchase Receipt Item", pr_item,'item_code')
 
-		item_barcodes = frappe.get_all("Item Barcode",{'parent': item_code},pluck='barcode')
-		pack, mrp = [], []
-		barcode_condition = " or ".join('barcode like ' + "'" + barcode[0:13] + "%'" for barcode in item_barcodes if barcode)
-		if barcode_condition:
-			items = frappe.db.sql(f"select parent from `tabItem Barcode` where {barcode_condition}",as_dict=True)
-			items = [item['parent'] for item in items]
-			for item in items:
-				pack.append(frappe.db.get_value("Item",{'name':item},'freebie_article'))
-				mrp.append(frappe.db.get_value("Item",{'name':item},'mrp'))
-		variants = {'pack': set(pack), 'mrp': set(mrp)}
+		item_barcodes = frappe.get_list("Item Barcode",{'parent': item_code},pluck='barcode', parent_doctype="Item")
+		variants = get_variants(item_barcodes)
 		
-		uoms = frappe.get_all("UOM Conversion Detail",{'parent': item_code},['idx','uom','weight','conversion_factor'], order_by='idx')
+		uoms = frappe.get_list("UOM Conversion Detail",{'parent': item_code},['idx','uom','weight','conversion_factor'], order_by='idx', parent_doctype="Item")
 
 		data = po_detail[0].update({
 			'barcodes': item_barcodes,
@@ -85,23 +58,25 @@ def create_purchase_receipt():
 	if frappe.request.data:
 		request_data = json.loads(frappe.request.data)
 		validate_purchase_order_item(request_data)
+		validate_parent_purchase_order(request_data)
 		if not request_data.get('qty'):
-			frappe.throw("Please enter quantity for creating purchase receipt.")
+			frappe.throw(_("Please enter quantity for creating purchase receipt."))
 		# if not request_data.get('conversion_factor'):
 		# 	frappe.throw("Please enter conversion_factor for creating purchase receipt.")
 		if not request_data.get('warehouse'):
-			frappe.throw("Please enter warehouse for creating purchase receipt.")
+			frappe.throw(_("Please enter warehouse for creating purchase receipt."))
 		
 		
 		qty = flt(request_data.get('qty'))
 		conversion_factor = flt(request_data.get('conversion_factor'))
 		warehouse = request_data.get('warehouse')
+		frappe.has_permission("Warehouse", "read", warehouse, throw=True)
 		purchase_order_item = frappe.db.get_value("Purchase Order Item",request_data.get('purchase_order_item'),['*'],as_dict=True)
 		
 		if 'batch_no' in request_data:
 			batch_no = request_data.get('batch_no')
 			if not frappe.db.exists("Batch",batch_no):
-				frappe.throw(f"Batch {batch_no} not exists.")
+				frappe.throw(_('Batch {0} not exists.').format(batch_no))
 			purchase_receipt_validation(request_data.get('warehouse'), purchase_order_item.item_code, batch_no)
 		else:
 			batch_no = None
@@ -111,7 +86,7 @@ def create_purchase_receipt():
 			
 		po_remaining_qty = (flt(purchase_order_item.qty) - flt(purchase_order_item.received_qty))
 		if qty > po_remaining_qty:
-			frappe.throw(f"Quantity can not be greater than {po_remaining_qty}")
+			frappe.throw(_('Quantity can not be greater than {0}').format(po_remaining_qty))
 		
 		pr_exits = frappe.db.exists("Purchase Receipt Item",{'purchase_order': purchase_order_item.parent,'docstatus': 0})
 		if pr_exits:
@@ -119,12 +94,13 @@ def create_purchase_receipt():
 		else:
 			doc = make_purchase_receipt(purchase_order_item.parent, None, purchase_order_item.name, warehouse, batch_no, qty)
 			doc.custom_created_through_mobile_app = 1
-			doc.save(ignore_permissions=True)
-			frappe.msgprint(f"Purchase Receipt {doc.name} created against {purchase_order_item.parent}.")
+			doc.save()
+			frappe.msgprint(_('Purchase Receipt {0} created against {1}.').format(doc.name, purchase_order_item.parent))
 
 def update_purchase_receipt(pr_exits, purchase_order_item, warehouse, qty, batch_no=None):
 		purchase_receipt = frappe.db.get_value("Purchase Receipt Item", pr_exits, 'parent')
 		purchase_receipt_doc = frappe.get_doc("Purchase Receipt", purchase_receipt)
+		purchase_receipt_doc.check_permission("write")
 		conversion_rate = frappe.db.get_value("Purchase Order",purchase_order_item.parent,'conversion_rate')
 
 		if abs(purchase_order_item.received_qty) < abs(purchase_order_item.qty) and purchase_order_item.delivered_by_supplier != 1:
@@ -155,8 +131,8 @@ def update_purchase_receipt(pr_exits, purchase_order_item, warehouse, qty, batch
 					'batch_no': batch_no,
 					'rate': flt(rate)
 				})	
-			purchase_receipt_doc.save(ignore_permissions=True)
-			frappe.msgprint(f"Purchase Receipt {purchase_receipt_doc.name} updated against {purchase_order_item.parent}.")
+			purchase_receipt_doc.save()
+			frappe.msgprint(_('Purchase Receipt {0} updated against {1}.').format(purchase_receipt_doc.name, purchase_order_item.parent))
 
 @frappe.whitelist()
 def make_purchase_receipt(source_name, target_doc=None, po_item=None, warehouse=None, batch_no=None, qty = 0):
@@ -210,12 +186,19 @@ def set_missing_values(source, target):
 
 def create_conversion_factor(purchase_order_item, conversion_factor, weight=0):
 	item_doc = frappe.get_doc("Item",purchase_order_item.item_code)
+	item_doc.check_permission("write")
 	#if not frappe.db.exists("UOM Conversion Detail",{'parent':item_doc.name,'uom':['like','casepack%'],'conversion_factor':conversion_factor}):
 	uom_detail = frappe.db.exists("UOM Conversion Detail",{'parent':item_doc.name,'conversion_factor':conversion_factor})
 	if uom_detail:
 		frappe.db.set_value("UOM Conversion Detail", uom_detail, 'weight', weight)
 		return
-	last_uom = frappe.db.sql(f"select uom from `tabUOM Conversion Detail` where parent = '{item_doc.name}' and uom like 'casepack%' order by uom desc limit 1")
+	last_uom = frappe.get_list(
+		"UOM Conversion Detail",
+		filters={"parent": item_doc.name, "uom": ["like", "casepack%"]},
+		fields=["uom"],
+		order_by="uom desc",
+		limit=1,
+		as_list=True, parent_doctype="Item")
 	if last_uom:
 		last_uom = last_uom[0][0]
 		
@@ -230,13 +213,13 @@ def create_conversion_factor(purchase_order_item, conversion_factor, weight=0):
 		uom_doc = frappe.new_doc("UOM")
 		uom_doc.name = uom
 		uom_doc.uom_name = uom
-		uom_doc.save(ignore_permissions=True)
+		uom_doc.save()
 	item_doc.append("uoms",{
 		'uom': uom,
 		'conversion_factor': conversion_factor,
 		'weight': weight
 	})
-	item_doc.save(ignore_permissions=True)
+	item_doc.save()
 
 @frappe.whitelist()
 def update_workflow_state():
@@ -244,25 +227,90 @@ def update_workflow_state():
 		request_data = json.loads(frappe.request.data)
 		validate_purchase_receipt(request_data)
 		if not request_data.get('workflow_state'):
-			frappe.throw("Define workflow state.")
-		frappe.db.set_value("Purchase Receipt",request_data.get('purchase_receipt'),'workflow_state',request_data.get('workflow_state'))
+			frappe.throw(_("Define workflow state."))
+		apply_workflow_state(request_data.get('purchase_receipt'), request_data.get('workflow_state'))
 		return f"Purchase Receipt {request_data.get('purchase_receipt')} updated."
+
+def apply_workflow_state(purchase_receipt, workflow_state):
+	"""Move the Purchase Receipt to workflow_state through the workflow engine.
+
+	The engine checks the transition, the roles allowed to make it and its conditions.
+	Without an active workflow there are no rules to apply, so the state is stored as before.
+	"""
+	if not get_workflow_name("Purchase Receipt"):
+		frappe.db.set_value("Purchase Receipt", purchase_receipt, "workflow_state", workflow_state)
+		return
+
+	doc = frappe.get_doc("Purchase Receipt", purchase_receipt)
+	transition = next((t for t in get_transitions(doc) if t.next_state == workflow_state), None)
+	if not transition:
+		frappe.throw(
+			_("You are not allowed to move Purchase Receipt {0} to {1}.").format(purchase_receipt, workflow_state),
+			frappe.PermissionError,
+		)
+	apply_workflow(doc, transition.action)
+
+
+def get_receipt_items_for_po(purchase_order):
+	pri = frappe.qb.DocType("Purchase Receipt Item")
+	pr = frappe.qb.DocType("Purchase Receipt")
+	poi = frappe.qb.DocType("Purchase Order Item")
+	batch = frappe.qb.DocType("Batch")
+	return (
+		frappe.qb.from_(pri)
+		.join(pr).on(pr.name == pri.parent)
+		.join(poi).on(poi.name == pri.purchase_order_item)
+		.join(batch).on(batch.name == pri.batch_no)
+		.select(
+			pr.name.as_("purchase_receipt"), pri.name, pri.item_code, pri.item_name, pri.mrp, pri.qty,
+			pr.workflow_state, pr.docstatus, pri.purchase_order_item, poi.qty.as_("po_item_qty"), pri.warehouse,
+			pri.freebie_article, pri.batch_no.as_("batch_name"), pri.batch_manufacturing_date,
+			pri.batch_expiry_date, batch.created_through_mobile_app.as_("batch_created_through_mobile_app"),
+			batch.item_shelf_life_during_grn, batch.batch_qty,
+		)
+		.where(pri.purchase_order == purchase_order)
+		.orderby(pri.idx)
+		.run(as_dict=True)
+	)
+
+def get_pr_detail(pr, pr_item):
+	receipt = frappe.qb.DocType("Purchase Receipt")
+	pri = frappe.qb.DocType("Purchase Receipt Item")
+	item = frappe.qb.DocType("Item")
+	batch = frappe.qb.DocType("Batch")
+	# Both mrp columns are selected, as before; as_dict keeps the last one (Item.mrp).
+	return (
+		frappe.qb.from_(receipt)
+		.left_join(pri).on(pri.parent == receipt.name)
+		.left_join(item).on(item.name == pri.item_code)
+		.left_join(batch).on(batch.name == pri.batch_no)
+		.select(
+			receipt.name, receipt.supplier,
+			pri.name.as_("purchase_receipt_item"), pri.item_code, pri.item_name, pri.qty, pri.mrp,
+			item.mrp, item.freebie_article, item.shelf_life_in_days,
+			pri.batch_no.as_("batch_name"), pri.batch_manufacturing_date,
+			pri.batch_expiry_date, batch.created_through_mobile_app.as_("batch_created_through_mobile_app"),
+			batch.item_shelf_life_during_grn, batch.batch_qty,
+		)
+		.where((receipt.name == pr) & (pri.name == pr_item))
+		.run(as_dict=True)
+	)
 
 def validate_purchase_receipt(request_data):
 	if not request_data.get('purchase_receipt'):
-		frappe.throw("Select Purchase Receipt to get items.")
+		frappe.throw(_("Select Purchase Receipt to get items."))
 	if not frappe.db.exists("Purchase Receipt",request_data.get("purchase_receipt")):
-		frappe.throw("Purchase Receipt {} not exists.".format(request_data.get("purchase_receipt")))
+		frappe.throw(_("Purchase Receipt {} not exists.").format(request_data.get("purchase_receipt")))
 	if not frappe.has_permission("Purchase Receipt","read",request_data.get("purchase_receipt")) or not frappe.has_permission("Purchase Receipt","write",request_data.get("purchase_receipt")):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	if frappe.db.get_value("Purchase Receipt",request_data.get('purchase_receipt'),'docstatus') == 2:
-		frappe.throw("Purchase Receipt {} is Cancelled.".format(request_data.get("purchase_receipt")))
+		frappe.throw(_("Purchase Receipt {} is Cancelled.").format(request_data.get("purchase_receipt")))
 
 def validate_purchase_receipt_item(request_data):
 	if not request_data.get('purchase_receipt_item'):
-		frappe.throw("Select Purchase Receipt Item to get details.")
+		frappe.throw(_("Select Purchase Receipt Item to get details."))
 	if not frappe.db.exists("Purchase Receipt Item",request_data.get("purchase_receipt_item")):
-		frappe.throw("Purchase Receipt Item {} not exists.".format(request_data.get("purchase_receipt_item")))
+		frappe.throw(_("Purchase Receipt Item {} not exists.").format(request_data.get("purchase_receipt_item")))
 
 
 def purchase_receipt_validation(target_warehouse, item_code, batch_no):
@@ -271,6 +319,6 @@ def purchase_receipt_validation(target_warehouse, item_code, batch_no):
 		batches = get_batch_qty(warehouse=target_warehouse)
 		for d in batches:
 			if frappe.db.get_value("Item", d.item_code, 'parent_name') == parent_name and d.item_code != item_code:
-				frappe.throw(f"The target warehouse already has an Item with the same parent_name.")
+				frappe.throw(_('The target warehouse already has an Item with the same parent_name.'))
 			if d.item_code == item_code and d.warehouse == target_warehouse and d.name != batch_no: # d.name = batch from sle
-				frappe.throw(f"{target_warehouse} has multiple batches for this Item.")
+				frappe.throw(_('{0} has multiple batches for this Item.').format(target_warehouse))

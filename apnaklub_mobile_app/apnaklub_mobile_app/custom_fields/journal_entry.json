@@ -1,0 +1,12 @@
+{
+    "Journal Entry": [
+        {
+            "fieldtype": "Data",
+            "label": "order_id",
+            "fieldname": "order_id",
+            "insert_after": "voucher_type",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

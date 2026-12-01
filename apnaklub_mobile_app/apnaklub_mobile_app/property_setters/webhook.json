@@ -1,0 +1,20 @@
+{
+    "Webhook": [
+        {
+            "doctype": "Webhook",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "\nHOOK-.####",
+            "property_type": "Text",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Webhook",
+            "fieldname": "naming_series",
+            "property": "default",
+            "value": "",
+            "property_type": "Text",
+            "for_doctype": false
+        }
+    ]
+}

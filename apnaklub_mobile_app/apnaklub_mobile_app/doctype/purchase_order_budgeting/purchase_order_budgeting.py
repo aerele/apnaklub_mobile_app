@@ -1,9 +1,7 @@
 # Copyright (c) 2024, Nirali Satapara and contributors
 # For license information, please see license.txt
 
-import frappe
 from frappe.model.document import Document
-from frappe.utils import date_diff
 
 class PurchaseOrderBudgeting(Document):
     def on_update(self,method = None):

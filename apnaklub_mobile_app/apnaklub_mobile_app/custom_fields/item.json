@@ -1,0 +1,61 @@
+{
+    "Item": [
+        {
+            "fieldtype": "Int",
+            "label": "Casepack",
+            "fieldname": "custom_casepack",
+            "insert_after": "custom_shrink_wrap_qty",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Int",
+            "label": "Shrink Wrap Qty",
+            "fieldname": "custom_shrink_wrap_qty",
+            "insert_after": "parent_name",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Pack",
+            "fieldname": "freebie_article",
+            "insert_after": "mrp",
+            "in_list_view": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Has MFG Code",
+            "fieldname": "has_mfg_code",
+            "insert_after": "custom_casepack",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Float",
+            "label": "MRP",
+            "fieldname": "mrp",
+            "insert_after": "has_mfg_code",
+            "allow_on_submit": 1,
+            "in_list_view": 1,
+            "in_standard_filter": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Int",
+            "label": "Parent Id",
+            "fieldname": "parent_id",
+            "insert_after": "over_billing_allowance",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Parent Name",
+            "fieldname": "parent_name",
+            "insert_after": "parent_id",
+            "in_list_view": 1,
+            "in_standard_filter": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

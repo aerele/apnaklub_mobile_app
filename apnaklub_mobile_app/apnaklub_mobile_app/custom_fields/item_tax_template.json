@@ -1,0 +1,18 @@
+{
+    "Item Tax Template": [
+        {
+            "fieldtype": "Float",
+            "label": "Cess Rate",
+            "fieldname": "cess_rate",
+            "insert_after": "tax_rate",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Float",
+            "label": "Tax Rate",
+            "fieldname": "tax_rate",
+            "insert_after": "title",
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

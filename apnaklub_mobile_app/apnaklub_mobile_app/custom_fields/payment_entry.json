@@ -1,31 +1,83 @@
 {
     "Payment Entry": [
         {
-            "fieldname": "custom_supplier_email_2",
+            "fieldtype": "Check",
+            "label": "Send Email",
+            "fieldname": "custom_send_email",
+            "insert_after": "custom_supplier_email_4",
+            "depends_on": "eval:doc.party_type == 'Supplier' && doc.contact_email",
+            "module": "Apnaklub Mobile App"
+        },
+        {
             "fieldtype": "Data",
             "label": "Supplier Email 2",
+            "fieldname": "custom_supplier_email_2",
             "insert_after": "contact_email",
             "options": "Email",
             "read_only": 1,
             "module": "Apnaklub Mobile App"
         },
         {
-            "fieldname": "custom_supplier_email_3",
             "fieldtype": "Data",
             "label": "Supplier Email 3",
+            "fieldname": "custom_supplier_email_3",
             "insert_after": "custom_supplier_email_2",
             "options": "Email",
             "read_only": 1,
             "module": "Apnaklub Mobile App"
         },
         {
-            "fieldname": "custom_supplier_email_4",
             "fieldtype": "Data",
             "label": "Supplier Email 4",
+            "fieldname": "custom_supplier_email_4",
             "insert_after": "custom_supplier_email_3",
             "options": "Email",
             "read_only": 1,
             "module": "Apnaklub Mobile App"
-        }      
+        },
+        {
+            "fieldtype": "Data",
+            "label": "upi_reference_no",
+            "fieldname": "custom_upi_reference_no",
+            "insert_after": "reference_no",
+            "unique": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "New Order ID",
+            "fieldname": "order_id",
+            "insert_after": "party_name",
+            "allow_on_submit": 1,
+            "in_list_view": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Old Order ID",
+            "fieldname": "order_id_doc",
+            "insert_after": "order_id",
+            "in_list_view": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Reference Type Doc",
+            "fieldname": "reference_type_doc",
+            "insert_after": "order_id_doc",
+            "options": "DocType",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Dynamic Link",
+            "label": "Reference Name Doc",
+            "fieldname": "reference_name_doc",
+            "insert_after": "reference_type_doc",
+            "options": "reference_type_doc",
+            "module": "Apnaklub Mobile App"
+        }
     ]
 }

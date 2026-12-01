@@ -1,0 +1,60 @@
+{
+    "Purchase Invoice Item": [
+        {
+            "doctype": "Purchase Invoice Item",
+            "fieldname": null,
+            "property": "field_order",
+            "value": "[\"item_code\", \"custom_is_stock_item\", \"product_bundle\", \"col_break1\", \"item_name\", \"description_section\", \"description\", \"gst_hsn_code\", \"is_ineligible_for_itc\", \"brand\", \"col_break7\", \"item_group\", \"image\", \"image_view\", \"quantity_and_rate\", \"received_qty\", \"qty\", \"rejected_qty\", \"col_break2\", \"uom\", \"conversion_factor\", \"stock_uom\", \"stock_qty\", \"sec_break1\", \"price_list_rate\", \"col_break3\", \"base_price_list_rate\", \"section_break_26\", \"margin_type\", \"margin_rate_or_amount\", \"rate_with_margin\", \"column_break_30\", \"discount_percentage\", \"discount_amount\", \"base_rate_with_margin\", \"sec_break2\", \"rate\", \"amount\", \"mrp\", \"freebie_article\", \"item_tax_template\", \"tax_rate\", \"gst_treatment\", \"col_break4\", \"base_rate\", \"base_amount\", \"pricing_rules\", \"stock_uom_rate\", \"is_free_item\", \"apply_tds\", \"section_break_22\", \"net_rate\", \"net_amount\", \"column_break_25\", \"base_net_rate\", \"base_net_amount\", \"taxable_value\", \"gst_details_section\", \"igst_rate\", \"cgst_rate\", \"sgst_rate\", \"cess_rate\", \"cess_non_advol_rate\", \"cb_gst_details\", \"igst_amount\", \"cgst_amount\", \"sgst_amount\", \"cess_amount\", \"cess_non_advol_amount\", \"valuation_rate\", \"item_tax_amount\", \"landed_cost_voucher_amount\", \"rm_supp_cost\", \"warehouse_section\", \"warehouse\", \"inventory_dimension\", \"warehouse_type\", \"from_warehouse\", \"quality_inspection\", \"serial_no\", \"col_br_wh\", \"rejected_warehouse\", \"batch_no\", \"rejected_serial_no\", \"manufacture_details\", \"manufacturer\", \"column_break_13\", \"manufacturer_part_no\", \"accounting\", \"expense_account\", \"wip_composite_asset\", \"col_break5\", \"is_fixed_asset\", \"asset_location\", \"asset_category\", \"deferred_expense_section\", \"deferred_expense_account\", \"service_stop_date\", \"enable_deferred_expense\", \"column_break_58\", \"service_start_date\", \"service_end_date\", \"reference\", \"allow_zero_valuation_rate\", \"item_tax_rate\", \"bom\", \"include_exploded_items\", \"purchase_invoice_item\", \"col_break6\", \"purchase_order\", \"po_detail\", \"purchase_receipt\", \"pr_detail\", \"sales_invoice_item\", \"item_weight_details\", \"weight_per_unit\", \"total_weight\", \"column_break_38\", \"weight_uom\", \"accounting_dimensions_section\", \"project\", \"dimension_col_break\", \"cost_center\", \"section_break_82\", \"page_break\"]",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Purchase Invoice Item",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Purchase Invoice Item",
+            "fieldname": "cost_center",
+            "property": "mandatory_depends_on",
+            "value": "",
+            "property_type": "Data",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Purchase Invoice Item",
+            "fieldname": "discount_account",
+            "property": "hidden",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Purchase Invoice Item",
+            "fieldname": "discount_account",
+            "property": "mandatory_depends_on",
+            "value": "",
+            "property_type": "Code",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Purchase Invoice Item",
+            "fieldname": "from_warehouse",
+            "property": "hidden",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Purchase Invoice Item",
+            "fieldname": "item_tax_amount",
+            "property": "hidden",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        }
+    ]
+}

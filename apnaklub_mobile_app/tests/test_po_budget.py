@@ -1,0 +1,193 @@
+"""PO budget flow: deduction on approval, over-budget block, refund on cancel, switch off."""
+from contextlib import contextmanager
+
+import frappe
+from erpnext.accounts.utils import get_fiscal_year
+from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.tests.utils import FrappeTestCase
+from frappe.utils import flt, nowdate
+
+from apnaklub_mobile_app.apnaklub_mobile_app.doctype.po_budgeting.po_budgeting import update_po_budget
+
+DEPARTMENT_NAME = "PO Budget Test Dept"
+SUPPLIER = "PO Budget Test Supplier"
+ITEM = "PO-BUDGET-TEST-ITEM"
+MONTHLY_BUDGET = 10000
+
+
+class TestPOBudget(FrappeTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		ensure_production_only_fields()
+		disable_po_workflows()
+		cls.company = frappe.db.get_value("Company", {}, "name")
+		cls.warehouse = frappe.db.get_value("Warehouse", {"company": cls.company, "is_group": 0}, "name")
+		cls.department = make_department(cls.company)
+		make_supplier()
+		make_item()
+		make_po_budgeting(cls.department)
+
+	def setUp(self):
+		# Each test starts from the full budget; the class data stays.
+		frappe.db.savepoint("po_budget_test")
+		set_po_budgeting(True)
+
+	def tearDown(self):
+		frappe.db.rollback(save_point="po_budget_test")
+
+	def test_po_within_budget_is_deducted_on_approval(self):
+		po = self.make_approved_po(rate=4000)
+
+		row = self.budget_row()
+		self.assertEqual(flt(row.remaining_budget), MONTHLY_BUDGET - 4000)
+		self.assertEqual(flt(row.utilized_amount), 4000)
+		self.assertEqual(self.utilized_rows(po.name), [4000])
+
+	def test_po_over_budget_is_blocked(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "exceeds the remaining budget"):
+			self.make_po(rate=MONTHLY_BUDGET + 2000).insert()
+
+		row = self.budget_row()
+		self.assertEqual(flt(row.remaining_budget), MONTHLY_BUDGET)
+		self.assertEqual(flt(row.utilized_amount), 0)
+
+	def test_cancelled_po_gives_budget_back(self):
+		po = self.make_approved_po(rate=4000)
+		po.reload()
+		po.cancel()
+
+		row = self.budget_row()
+		self.assertEqual(flt(row.remaining_budget), MONTHLY_BUDGET)
+		self.assertEqual(flt(row.utilized_amount), 0)
+		self.assertEqual(self.utilized_rows(po.name), [])
+
+	def test_budgeting_switched_off_skips_check_and_deduction(self):
+		set_po_budgeting(False)
+		self.make_approved_po(rate=MONTHLY_BUDGET + 2000)
+
+		row = self.budget_row()
+		self.assertEqual(flt(row.remaining_budget), MONTHLY_BUDGET)
+		self.assertEqual(flt(row.utilized_amount), 0)
+
+	def test_budget_check_does_not_read_utilized_history(self):
+		"""Budget Utilized gains a row per PO; the save-time checks must not load it."""
+		budgeting = frappe.get_doc("PO Budgeting", self.department)
+		for i in range(300):
+			budgeting.append("budget_utilized", {"po_reference_number": f"OLD-PO-{i}", "date": nowdate(), "utilized_amount": 1})
+		budgeting.flags.ignore_links = True
+		budgeting.save()
+
+		from apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order import validate
+
+		with record_queries() as queries:
+			validate(self.make_po(rate=4000), None)
+
+		self.assertTrue(any("tabPO Budget`" in q for q in queries), "the month rows were not read at all")
+		self.assertFalse([q for q in queries if "tabBudget Utilized" in q])
+
+	def make_po(self, rate):
+		po = frappe.new_doc("Purchase Order")
+		po.update(dict(
+			company=self.company, supplier=SUPPLIER, transaction_date=nowdate(), schedule_date=nowdate(),
+			custom_department=self.department, workflow_state="Approved",
+		))
+		po.append("items", {"item_code": ITEM, "qty": 1, "rate": rate, "warehouse": self.warehouse, "schedule_date": nowdate()})
+		return po
+
+	def make_approved_po(self, rate):
+		"""Submitted with workflow state Approved: status becomes To Receive and Bill."""
+		po = self.make_po(rate).insert()
+		po.submit()
+		return po
+
+	def budget_row(self):
+		budgeting = frappe.get_doc("PO Budgeting", self.department)
+		date = frappe.utils.getdate(nowdate())
+		return next(r for r in budgeting.po_budget if r.start_date <= date <= r.end_date)
+
+	def utilized_rows(self, po_name):
+		return frappe.get_all(
+			"Budget Utilized", filters={"parent": self.department, "po_reference_number": po_name}, pluck="utilized_amount"
+		)
+
+
+@contextmanager
+def record_queries():
+	"""Every SQL statement run inside the block."""
+	queries, original = [], frappe.db.__class__.sql
+
+	def recording(self, query, *args, **kwargs):
+		queries.append(str(query))
+		return original(self, query, *args, **kwargs)
+
+	frappe.db.__class__.sql = recording
+	try:
+		yield queries
+	finally:
+		frappe.db.__class__.sql = original
+
+
+def set_po_budgeting(enabled):
+	frappe.db.set_single_value("Accounts Settings", "custom_po_budgeting", int(enabled))
+
+
+def disable_po_workflows():
+	"""The tests set workflow_state themselves; an active site workflow would reject that."""
+	for name in frappe.get_all("Workflow", {"document_type": "Purchase Order", "is_active": 1}, pluck="name"):
+		frappe.db.set_value("Workflow", name, "is_active", 0)
+	frappe.clear_cache(doctype="Purchase Order")
+
+
+def ensure_production_only_fields():
+	"""Fields the budget hooks read that exist only on the production site, not in this repo."""
+	fields = {
+		"Purchase Order": [
+			dict(fieldname="total_qty_count", label="Total Qty Count", fieldtype="Float"),
+			dict(fieldname="total_received_count", label="Total Received Count", fieldtype="Float"),
+			dict(fieldname="pr_submitted_count", label="PR Submitted Count", fieldtype="Float"),
+			dict(fieldname="workflow_state", label="Workflow State", fieldtype="Link", options="Workflow State"),
+		],
+		"Purchase Order Item": [dict(fieldname="received_qty_saved", label="Received Qty Saved", fieldtype="Float")],
+	}
+	missing = {dt: [f for f in fs if not frappe.get_meta(dt).has_field(f["fieldname"])] for dt, fs in fields.items()}
+	if any(missing.values()):
+		create_custom_fields(missing)
+	if not frappe.db.exists("Workflow State", "Approved"):
+		frappe.get_doc({"doctype": "Workflow State", "workflow_state_name": "Approved"}).insert()
+
+
+def make_department(company):
+	name = frappe.db.get_value("Department", {"department_name": DEPARTMENT_NAME})
+	if name:
+		return name
+	department = frappe.new_doc("Department")
+	department.update(dict(department_name=DEPARTMENT_NAME, company=company))
+	return department.insert().name
+
+
+def make_supplier():
+	if not frappe.db.exists("Supplier", SUPPLIER):
+		frappe.get_doc({"doctype": "Supplier", "supplier_name": SUPPLIER, "supplier_group": "All Supplier Groups"}).insert()
+
+
+def make_item():
+	if not frappe.db.exists("Item", ITEM):
+		frappe.get_doc({
+			"doctype": "Item", "item_code": ITEM, "item_name": ITEM, "item_group": "All Item Groups",
+			"stock_uom": "Nos", "is_stock_item": 1, "is_sales_item": 0,  # purchase-only test item: india_compliance requires an HSN code only on sales items
+		}).insert()
+
+
+def make_po_budgeting(department):
+	fiscal_year = get_fiscal_year(nowdate(), as_dict=True).name
+	if frappe.db.exists("PO Budgeting", department):
+		return
+	budgeting = frappe.new_doc("PO Budgeting")
+	budgeting.update(dict(department=department, custom_fiscal_year=fiscal_year))
+	for start, end in update_po_budget(fiscal_year):
+		budgeting.append("po_budget", {
+			"department": department, "start_date": start, "end_date": end,
+			"budget": MONTHLY_BUDGET, "remaining_budget": MONTHLY_BUDGET, "utilized_amount": 0,
+		})
+	budgeting.insert()

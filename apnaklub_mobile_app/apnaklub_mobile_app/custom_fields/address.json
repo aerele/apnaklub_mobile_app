@@ -1,0 +1,23 @@
+{
+    "Address": [
+        {
+            "fieldtype": "Data",
+            "label": "Address Id",
+            "fieldname": "address_id",
+            "insert_after": "address_details",
+            "reqd": 1,
+            "unique": 1,
+            "in_standard_filter": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "FSSAI",
+            "fieldname": "fssai",
+            "insert_after": "email_id",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

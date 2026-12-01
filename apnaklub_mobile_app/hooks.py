@@ -74,9 +74,8 @@ override_whitelisted_methods = {
 	"erpnext.buying.doctype.purchase_order.purchase_order.update_status": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order.my_update_status"
 }
 fixtures = [
-	{"dt": "Client Script",
-	 "dt": "Server Script",
-	}
+	{"dt": "Client Script"},
+	{"dt": "Server Script"},
 ]
 
 scheduler_events = {

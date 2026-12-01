@@ -1,0 +1,20 @@
+{
+    "Role Profile": [
+        {
+            "doctype": "Role Profile",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Role Profile",
+            "fieldname": "roles_html",
+            "property": "in_preview",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        }
+    ]
+}

@@ -2,11 +2,9 @@
 # For license information, please see license.txt
 
 import frappe
-from frappe.utils import date_diff
 from frappe.model.document import Document
 from dateutil.relativedelta import relativedelta
 from datetime import timedelta
-from frappe.utils import getdate, nowdate
 
 class POBudgeting(Document):
     def on_update(self, method=None):
@@ -54,9 +52,10 @@ class POBudgeting(Document):
 
 @frappe.whitelist()
 def update_po_budget(fiscal_year):
-    fiscal_year_data = frappe.get_doc("Fiscal Year", fiscal_year)
-    start_date = fiscal_year_data.year_start_date
-    end_date = fiscal_year_data.year_end_date  
+    dates = frappe.db.get_value("Fiscal Year", fiscal_year, ["year_start_date", "year_end_date"])
+    if not dates:
+        frappe.throw(frappe._("Fiscal Year {0} not found").format(fiscal_year), frappe.DoesNotExistError)
+    start_date, end_date = dates
     monthly_dates = []
     current_date = start_date
 

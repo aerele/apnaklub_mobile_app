@@ -1,0 +1,20 @@
+{
+    "Item Barcode": [
+        {
+            "doctype": "Item Barcode",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Item Barcode",
+            "fieldname": "barcode",
+            "property": "in_standard_filter",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        }
+    ]
+}

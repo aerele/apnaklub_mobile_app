@@ -1,0 +1,19 @@
+{
+    "Company": [
+        {
+            "fieldtype": "Attach Image",
+            "label": "Attach Company Banner",
+            "fieldname": "custom_attach_company_banner",
+            "insert_after": "default_holiday_list",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Image",
+            "label": "Company Banner",
+            "fieldname": "custom_company_banner",
+            "insert_after": "custom_attach_company_banner",
+            "options": "custom_attach_company_banner",
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

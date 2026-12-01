@@ -1,0 +1,76 @@
+{
+    "Warehouse": [
+        {
+            "fieldtype": "Column Break",
+            "fieldname": "column_break_acc6w",
+            "insert_after": "custom_cost_center",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Cost Center",
+            "fieldname": "custom_cost_center",
+            "insert_after": "source_warehouse",
+            "options": "Cost Center",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Parent Warehouse Abbr",
+            "fieldname": "custom_parent_warehouse_abbr",
+            "insert_after": "warehouse_detail",
+            "reqd": 1,
+            "no_copy": 1,
+            "in_list_view": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Warehouse Email",
+            "fieldname": "custom_warehouse_email",
+            "insert_after": "mobile_no",
+            "options": "Email",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Attach Image",
+            "label": "Warehouse Image",
+            "fieldname": "custom_warehouse_image",
+            "insert_after": "warehouse_name",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Destination Warehouse",
+            "fieldname": "destination_warehouse",
+            "insert_after": "column_break_acc6w",
+            "options": "Warehouse",
+            "mandatory_depends_on": "eval: doc.warehouse_type == \"In-Transit\"",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "is Picker Warehouse",
+            "fieldname": "is_picker_warehouse",
+            "insert_after": "is_group",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "label": "Source and Destination Warehouse",
+            "fieldname": "source_and_destination_warehouse",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Source Warehouse",
+            "fieldname": "source_warehouse",
+            "insert_after": "source_and_destination_warehouse",
+            "options": "Warehouse",
+            "mandatory_depends_on": "eval: doc.warehouse_type == \"In-Transit\"",
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

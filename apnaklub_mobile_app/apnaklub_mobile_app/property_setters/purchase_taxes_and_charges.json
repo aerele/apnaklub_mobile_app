@@ -1,0 +1,20 @@
+{
+    "Purchase Taxes and Charges": [
+        {
+            "doctype": "Purchase Taxes and Charges",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Purchase Taxes and Charges",
+            "fieldname": "included_in_print_rate",
+            "property": "default",
+            "value": "1",
+            "property_type": "Text",
+            "for_doctype": false
+        }
+    ]
+}

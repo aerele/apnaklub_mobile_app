@@ -1,0 +1,12 @@
+{
+    "Closing Stock Balance": [
+        {
+            "doctype": "Closing Stock Balance",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "CBAL-.#####",
+            "property_type": "Text",
+            "for_doctype": false
+        }
+    ]
+}

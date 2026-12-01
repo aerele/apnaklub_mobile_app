@@ -1,0 +1,20 @@
+{
+    "Contact Email": [
+        {
+            "fieldtype": "Check",
+            "label": "Is Secondary",
+            "fieldname": "custom_is_secondary",
+            "insert_after": "is_primary",
+            "options": "Email",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Is Tertiary",
+            "fieldname": "custom_is_tertiary",
+            "insert_after": "custom_is_secondary",
+            "options": "Email",
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

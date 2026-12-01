@@ -1,0 +1,12 @@
+{
+    "Payment Request": [
+        {
+            "doctype": "Payment Request",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "ACC-PRQ-.YYYY.-",
+            "property_type": "Text",
+            "for_doctype": false
+        }
+    ]
+}

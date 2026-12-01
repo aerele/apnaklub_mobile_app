@@ -1,0 +1,20 @@
+{
+    "Contact Email": [
+        {
+            "doctype": "Contact Email",
+            "fieldname": null,
+            "property": "field_order",
+            "value": "[\"email_id\", \"is_primary\", null, null]",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Contact Email",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        }
+    ]
+}

@@ -1,0 +1,28 @@
+{
+    "Supplier": [
+        {
+            "doctype": "Supplier",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "SUP-.YYYY.-",
+            "property_type": "Text",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Supplier",
+            "fieldname": "naming_series",
+            "property": "hidden",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Supplier",
+            "fieldname": "naming_series",
+            "property": "reqd",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        }
+    ]
+}

@@ -1,0 +1,20 @@
+{
+    "Payment Entry Reference": [
+        {
+            "doctype": "Payment Entry Reference",
+            "fieldname": null,
+            "property": "field_order",
+            "value": "[\"reference_doctype\", \"reference_name\", \"order_id\", \"due_date\", \"bill_no\", \"payment_term\", \"column_break_4\", \"total_amount\", \"outstanding_amount\", \"allocated_amount\", \"exchange_rate\", \"exchange_gain_loss\"]",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Payment Entry Reference",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        }
+    ]
+}

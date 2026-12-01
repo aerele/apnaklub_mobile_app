@@ -1,0 +1,49 @@
+{
+    "Stock Entry Detail": [
+        {
+            "fieldtype": "Date",
+            "label": "Batch Expiry Date",
+            "fieldname": "batch_expiry_date",
+            "insert_after": "batch_no",
+            "fetch_from": "batch_no.expiry_date",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Source Warehouse Type",
+            "fieldname": "custom_source_warehouse_type",
+            "insert_after": "warehouse_type",
+            "options": "Warehouse Type",
+            "fetch_from": "s_warehouse.warehouse_type",
+            "read_only": 1,
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Float",
+            "label": "MRP",
+            "fieldname": "mrp",
+            "insert_after": "stock_uom",
+            "fetch_from": "item_code.mrp",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Pack",
+            "fieldname": "pack",
+            "insert_after": "mrp",
+            "fetch_from": "item_code.freebie_article",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Data",
+            "label": "Parent SKU",
+            "fieldname": "parent_sku",
+            "insert_after": "pack",
+            "fetch_from": "item_code.parent_name",
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

@@ -1,0 +1,79 @@
+{
+    "Stock Entry": [
+        {
+            "fieldtype": "Check",
+            "label": "Created through Mobile App",
+            "fieldname": "created_through_mobile_app",
+            "insert_after": "custom_requires_approval",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Column Break",
+            "fieldname": "custom_column_break_3utb1",
+            "insert_after": "custom_department",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Column Break",
+            "fieldname": "custom_column_break_mcj5c",
+            "insert_after": "custom_reason",
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Select",
+            "label": "Department",
+            "fieldname": "custom_department",
+            "insert_after": "custom_column_break_mcj5c",
+            "options": "\nGTM Operations\nMotherhub Operations\nInternal Controls\nSupply",
+            "mandatory_depends_on": "eval: doc.custom_requires_approval == 1",
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Small Text",
+            "label": "Description",
+            "fieldname": "custom_description",
+            "insert_after": "custom_column_break_3utb1",
+            "mandatory_depends_on": "eval: doc.custom_requires_approval == 1",
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Select",
+            "label": "Reason",
+            "fieldname": "custom_reason",
+            "insert_after": "custom_section_break_ovwqh",
+            "options": "\nDamaged Article\nNot Found in Case\nNormal Movement\nNot Found\nPI Wrong Counting\nNear Expiry Article\nExpired Article\nNormal Hold Inv (To be Live soon)\nWrong Article Live on App\nFreebie article not received\nIn-transit Damage Last Mile\nIn-transit Damage Mid Mile",
+            "mandatory_depends_on": "eval: doc.custom_requires_approval == 1",
+            "no_copy": 1,
+            "translatable": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Check",
+            "label": "Requires Approval",
+            "fieldname": "custom_requires_approval",
+            "insert_after": "purpose",
+            "read_only": 1,
+            "no_copy": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Section Break",
+            "fieldname": "custom_section_break_ovwqh",
+            "insert_after": "created_through_mobile_app",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldtype": "Link",
+            "label": "Workflow State",
+            "fieldname": "workflow_state",
+            "options": "Workflow State",
+            "hidden": 1,
+            "no_copy": 1,
+            "allow_on_submit": 1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

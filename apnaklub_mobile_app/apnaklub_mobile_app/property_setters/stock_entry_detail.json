@@ -1,0 +1,60 @@
+{
+    "Stock Entry Detail": [
+        {
+            "doctype": "Stock Entry Detail",
+            "fieldname": null,
+            "property": "field_order",
+            "value": "[\"barcode\", \"has_item_scanned\", \"section_break_2\", \"s_warehouse\", \"col_break1\", \"t_warehouse\", \"sec_break1\", \"item_code\", \"item_name\", \"col_break2\", \"is_finished_item\", \"is_scrap_item\", \"quality_inspection\", \"subcontracted_item\", \"section_break_8\", \"description\", \"column_break_10\", \"item_group\", \"image\", \"image_view\", \"quantity_section\", \"qty\", \"transfer_qty\", \"retain_sample\", \"column_break_20\", \"uom\", \"stock_uom\", \"mrp\", \"pack\", \"parent_sku\", \"conversion_factor\", \"sample_quantity\", \"rates_section\", \"basic_rate\", \"additional_cost\", \"valuation_rate\", \"allow_zero_valuation_rate\", \"col_break3\", \"set_basic_rate_manually\", \"basic_amount\", \"amount\", \"serial_no_batch\", \"serial_no\", \"col_break4\", \"batch_no\", \"batch_expiry_date\", \"accounting\", \"expense_account\", \"accounting_dimensions_section\", \"cost_center\", \"project\", \"dimension_col_break\", \"more_info\", \"actual_qty\", \"transferred_qty\", \"bom_no\", \"allow_alternative_item\", \"col_break6\", \"material_request\", \"material_request_item\", \"original_item\", \"reference_section\", \"against_stock_entry\", \"ste_detail\", \"po_detail\", \"sco_rm_detail\", \"putaway_rule\", \"column_break_51\", \"reference_purchase_receipt\", \"job_card_item\", \"warehouse_type\", \"custom_source_warehouse_type\", \"inventory_dimension\"]",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Stock Entry Detail",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Stock Entry Detail",
+            "fieldname": "warehouse_type",
+            "property": "fetch_from",
+            "value": "t_warehouse.warehouse_type",
+            "property_type": "Small Text",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Stock Entry Detail",
+            "fieldname": "warehouse_type",
+            "property": "in_list_view",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Stock Entry Detail",
+            "fieldname": "warehouse_type",
+            "property": "in_standard_filter",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Stock Entry Detail",
+            "fieldname": "warehouse_type",
+            "property": "label",
+            "value": "Target Warehouse Type",
+            "property_type": "Data",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Stock Entry Detail",
+            "fieldname": "warehouse_type",
+            "property": "read_only",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        }
+    ]
+}

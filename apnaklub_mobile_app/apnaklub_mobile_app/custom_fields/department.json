@@ -1,26 +1,26 @@
 {
     "Department": [
         {
-            "fieldname": "custom_approver_1",
+            "fieldtype": "Currency",
+            "label": "Approval Amount Exceeding",
+            "fieldname": "custom_approval_amount",
+            "insert_after": "custom_approver_2",
+            "module": "Apnaklub Mobile App"
+        },
+        {
             "fieldtype": "Link",
             "label": "Approver 1",
+            "fieldname": "custom_approver_1",
             "insert_after": "parent_department",
             "options": "User",
             "module": "Apnaklub Mobile App"
         },
         {
-            "fieldname": "custom_approver_2",
             "fieldtype": "Link",
             "label": "Approver 2",
+            "fieldname": "custom_approver_2",
             "insert_after": "old_parent",
             "options": "User",
-            "module": "Apnaklub Mobile App"
-        },
-        {
-            "fieldname": "custom_approval_amount",
-            "fieldtype": "Currency",
-            "label": "Approval Amount Exceeding",
-            "insert_after": "custom_approver_2",
             "module": "Apnaklub Mobile App"
         }
     ]

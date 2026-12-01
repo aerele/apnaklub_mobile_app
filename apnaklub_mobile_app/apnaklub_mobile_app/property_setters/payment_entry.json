@@ -1,0 +1,60 @@
+{
+    "Payment Entry": [
+        {
+            "doctype": "Payment Entry",
+            "fieldname": null,
+            "property": "field_order",
+            "value": "[\"type_of_payment\", \"naming_series\", \"payment_type\", \"payment_order_status\", \"column_break_5\", \"posting_date\", \"company\", \"mode_of_payment\", \"party_section\", \"party_type\", \"party\", \"party_name\", \"order_id\", \"order_id_doc\", \"reference_type_doc\", \"reference_name_doc\", \"column_break_11\", \"bank_account\", \"party_bank_account\", \"contact_person\", \"contact_email\", \"custom_supplier_email_2\", \"custom_supplier_email_3\", \"custom_supplier_email_4\", null, \"payment_accounts_section\", \"party_balance\", \"paid_from\", \"paid_from_account_type\", \"paid_from_account_currency\", \"paid_from_account_balance\", \"column_break_18\", \"paid_to\", \"paid_to_account_type\", \"paid_to_account_currency\", \"paid_to_account_balance\", \"payment_amounts_section\", \"paid_amount\", \"paid_amount_after_tax\", \"source_exchange_rate\", \"base_paid_amount\", \"base_paid_amount_after_tax\", \"column_break_21\", \"received_amount\", \"received_amount_after_tax\", \"target_exchange_rate\", \"base_received_amount\", \"base_received_amount_after_tax\", \"section_break_14\", \"get_outstanding_invoices\", \"get_outstanding_orders\", \"references\", \"section_break_34\", \"total_allocated_amount\", \"base_total_allocated_amount\", \"set_exchange_gain_loss\", \"column_break_36\", \"unallocated_amount\", \"difference_amount\", \"write_off_difference_amount\", \"taxes_and_charges_section\", \"purchase_taxes_and_charges_template\", \"sales_taxes_and_charges_template\", \"column_break_55\", \"apply_tax_withholding_amount\", \"tax_withholding_category\", \"section_break_56\", \"taxes\", \"section_break_60\", \"base_total_taxes_and_charges\", \"column_break_61\", \"total_taxes_and_charges\", \"deductions_or_loss_section\", \"deductions\", \"gst_section\", \"company_address\", \"company_gstin\", \"place_of_supply\", \"gst_column_break\", \"customer_address\", \"billing_address_gstin\", \"gst_category\", \"transaction_references\", \"reference_no\", \"custom_upi_reference_no\", \"column_break_23\", \"reference_date\", \"clearance_date\", \"accounting_dimensions_section\", \"project\", \"dimension_col_break\", \"cost_center\", \"section_break_12\", \"status\", \"custom_remarks\", \"remarks\", \"column_break_16\", \"letter_head\", \"print_heading\", \"bank\", \"bank_account_no\", \"payment_order\", \"subscription_section\", \"auto_repeat\", \"amended_from\", \"title\"]",
+            "property_type": "Data",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Payment Entry",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Payment Entry",
+            "fieldname": "naming_series",
+            "property": "options",
+            "value": "ACC-PAY-.YYYY.-",
+            "property_type": "Text",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Payment Entry",
+            "fieldname": "order_id",
+            "property": "search_index",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Payment Entry",
+            "fieldname": "party",
+            "property": "search_index",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Payment Entry",
+            "fieldname": "reference_date",
+            "property": "in_list_view",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Payment Entry",
+            "fieldname": "reference_no",
+            "property": "search_index",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        }
+    ]
+}

@@ -1,0 +1,11 @@
+{
+    "Brand": [
+        {
+            "fieldtype": "Int",
+            "label": "id",
+            "fieldname": "id",
+            "insert_after": "brand_defaults",
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

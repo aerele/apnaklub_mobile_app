@@ -1,0 +1,11 @@
+{
+    "UOM Conversion Detail": [
+        {
+            "fieldtype": "Float",
+            "label": "Weight (in kg)",
+            "fieldname": "weight",
+            "insert_after": "conversion_factor",
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

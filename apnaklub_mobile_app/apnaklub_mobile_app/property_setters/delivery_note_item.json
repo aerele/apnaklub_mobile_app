@@ -2,94 +2,171 @@
     "Delivery Note Item": [
         {
             "doctype": "Delivery Note Item",
-            "fieldname": "incoming_rate",
-            "property": "depends_on",
+            "fieldname": null,
+            "property": "field_order",
+            "value": "[\"barcode\", \"has_item_scanned\", \"item_code\", \"item_name\", \"main_item_code\", \"col_break1\", \"customer_item_code\", \"section_break_6\", \"description\", \"gst_hsn_code\", \"brand\", \"item_group\", \"image_section\", \"image\", \"image_view\", \"quantity_and_rate\", \"qty\", \"stock_uom\", \"col_break2\", \"uom\", \"conversion_factor\", \"stock_qty_sec_break\", \"stock_qty\", \"stock_qty_col_break\", \"returned_qty\", \"section_break_17\", \"price_list_rate\", \"base_price_list_rate\", \"discount_and_margin\", \"margin_type\", \"margin_rate_or_amount\", \"rate_with_margin\", \"column_break_19\", \"discount_percentage\", \"discount_amount\", \"base_rate_with_margin\", \"section_break_1\", \"rate\", \"amount\", \"mrp\", \"custom_freebie_article\", \"col_break3\", \"base_rate\", \"base_amount\", \"pricing_rules\", \"stock_uom_rate\", \"is_free_item\", \"grant_commission\", \"section_break_25\", \"net_rate\", \"net_amount\", \"item_tax_template\", \"gst_treatment\", \"tax_rate\", \"column_break_28\", \"base_net_rate\", \"base_net_amount\", \"taxable_value\", \"gst_details_section\", \"igst_rate\", \"cgst_rate\", \"sgst_rate\", \"cess_rate\", \"cess_non_advol_rate\", \"cb_gst_details\", \"igst_amount\", \"cgst_amount\", \"sgst_amount\", \"cess_amount\", \"cess_non_advol_amount\", \"billed_amt\", \"incoming_rate\", \"item_weight_details\", \"weight_per_unit\", \"total_weight\", \"column_break_21\", \"weight_uom\", \"warehouse_and_reference\", \"warehouse\", \"inventory_dimension\", \"warehouse_type\", \"target_warehouse\", \"quality_inspection\", \"col_break4\", \"against_sales_order\", \"so_detail\", \"against_sales_invoice\", \"si_detail\", \"dn_detail\", \"pick_list_item\", \"section_break_40\", \"batch_no\", \"serial_no\", \"actual_batch_qty\", \"actual_qty\", \"installed_qty\", \"item_tax_rate\", \"column_break_atna\", \"packed_qty\", \"received_qty\", \"accounting_details_section\", \"expense_account\", \"allow_zero_valuation_rate\", \"column_break_71\", \"internal_transfer_section\", \"material_request\", \"purchase_order\", \"column_break_82\", \"purchase_order_item\", \"material_request_item\", \"accounting_dimensions_section\", \"cost_center\", \"dimension_col_break\", \"project\", \"section_break_72\", \"page_break\", \"mobile_app_stuff\", \"skipped\", \"internal_received_qty\"]",
             "property_type": "Data",
-            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+            "for_doctype": true
         },
         {
             "doctype": "Delivery Note Item",
-            "fieldname": "rate",
-            "property": "depends_on",
-            "property_type": "Data",
-            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
-        },
-        {
-            "doctype": "Delivery Note Item",
-            "fieldname": "net_rate",
-            "property": "depends_on",
-            "property_type": "Data",
-            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
-        },
-        {
-            "doctype": "Delivery Note Item",
-            "fieldname": "base_rate",
-            "property": "depends_on",
-            "property_type": "Data",
-            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
         },
         {
             "doctype": "Delivery Note Item",
             "fieldname": "amount",
             "property": "depends_on",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))",
             "property_type": "Data",
-            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
-        },
-        {
-            "doctype": "Delivery Note Item",
-            "fieldname": "net_amount",
-            "property": "depends_on",
-            "property_type": "Data",
-            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
-        },
-        {
-            "doctype": "Delivery Note Item",
-            "fieldname": "cess_amount",
-            "property": "depends_on",
-            "property_type": "Data",
-            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
-        },
-        {
-            "doctype": "Delivery Note Item",
-            "fieldname": "sgst_amount",
-            "property": "depends_on",
-            "property_type": "Data",
-            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
-        },
-        {
-            "doctype": "Delivery Note Item",
-            "fieldname": "igst_amount",
-            "property": "depends_on",
-            "property_type": "Data",
-            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
-        },
-        {
-            "doctype": "Delivery Note Item",
-            "fieldname": "cgst_amount",
-            "property": "depends_on",
-            "property_type": "Data",
-            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
-        },
-        {
-            "doctype": "Delivery Note Item",
-            "fieldname": "base_net_rate",
-            "property": "depends_on",
-            "property_type": "Data",
-            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+            "for_doctype": false
         },
         {
             "doctype": "Delivery Note Item",
             "fieldname": "base_amount",
             "property": "depends_on",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))",
             "property_type": "Data",
-            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+            "for_doctype": false
         },
         {
             "doctype": "Delivery Note Item",
             "fieldname": "base_net_amount",
             "property": "depends_on",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))",
             "property_type": "Data",
-            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "base_net_rate",
+            "property": "depends_on",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))",
+            "property_type": "Data",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "base_rate",
+            "property": "depends_on",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))",
+            "property_type": "Data",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "cess_amount",
+            "property": "depends_on",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))",
+            "property_type": "Data",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "cgst_amount",
+            "property": "depends_on",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))",
+            "property_type": "Data",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "dn_detail",
+            "property": "hidden",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "igst_amount",
+            "property": "depends_on",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))",
+            "property_type": "Data",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "incoming_rate",
+            "property": "depends_on",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))",
+            "property_type": "Data",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "item_tax_template",
+            "property": "allow_on_submit",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "net_amount",
+            "property": "depends_on",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))",
+            "property_type": "Data",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "net_rate",
+            "property": "depends_on",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))",
+            "property_type": "Data",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "pick_list_item",
+            "property": "hidden",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "rate",
+            "property": "depends_on",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))",
+            "property_type": "Data",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "sgst_amount",
+            "property": "depends_on",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))",
+            "property_type": "Data",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "si_detail",
+            "property": "hidden",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "so_detail",
+            "property": "hidden",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "target_warehouse",
+            "property": "hidden",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
         }
     ]
 }

@@ -1,35 +1,40 @@
 import frappe
 from frappe import _
 import json
-from apnaklub_mobile_app.api.warehouse import get_batch_qty
+from frappe.query_builder import Order
+from apnaklub_mobile_app.api.barcode import get_variants
+from apnaklub_mobile_app.api.warehouse import get_barcode_map, get_batch_qty
 
 @frappe.whitelist()
 def get_purchase_orders():
-	condition = ''
+	frappe.has_permission("Purchase Order", "read", throw=True)
+	po = frappe.qb.DocType("Purchase Order")
+	query = (
+		frappe.qb.from_(po)
+		.select(
+			po.name, po.transaction_date, po.supplier, po.total_qty_count,
+			po.total_received_count, po.pr_submitted_count, po.submitted_mobile,
+		)
+		.where((po.docstatus == 1) & (po.status != "Closed") & (po.status != "To Bill"))
+		.orderby(po.name, order=Order.desc)
+	)
 	if frappe.request.data:
 		request_data = json.loads(frappe.request.data)
 		if "parent_warehouse" in request_data:
 			lft, rgt = frappe.db.get_value("Warehouse", request_data.get('parent_warehouse'), ["lft", "rgt"])
-			warehouses = frappe.db.sql_list(
-				"""
-				select name from `tabWarehouse`
-				where lft >=%s and rgt<=%s and is_group = 0
-			""",
-				(lft, rgt),
+			warehouses = frappe.get_list(
+				"Warehouse", filters={"lft": [">=", lft], "rgt": ["<=", rgt], "is_group": 0}, pluck="name"
 			)
-			condition += f'and set_warehouse in {tuple(warehouses)}'
+			# No leaf warehouse under the parent means no PO can match.
+			if not warehouses:
+				return {'count': 0, 'data': []}
+			query = query.where(po.set_warehouse.isin(warehouses))
 		if "supplier" in request_data:
-			condition += f"and supplier like '%{request_data.get('supplier')}%'"
-		
+			query = query.where(po.supplier.like(f"%{request_data.get('supplier')}%"))
 		if "purchase_order" in request_data:
-			condition += f"and name like '%{request_data.get('purchase_order')}%'"
+			query = query.where(po.name.like(f"%{request_data.get('purchase_order')}%"))
 
-	data = frappe.db.sql(f"""
-			select name, transaction_date, supplier, total_qty_count, total_received_count, pr_submitted_count, submitted_mobile 
-			from `tabPurchase Order` 
-			where  docstatus = 1 and (status != 'Closed' and status != 'To Bill') {condition}
-			order by name desc""",
-			as_dict=True)
+	data = query.run(as_dict=True)
 	return {'count': len(data),'data': data}
 
 @frappe.whitelist()
@@ -37,15 +42,25 @@ def get_remaining_purchase_order_items():
 	if frappe.request.data:
 		request_data = json.loads(frappe.request.data)
 		validate_purchase_order(request_data)
-		data = frappe.db.sql(f"""
-			select name, item_code, item_name, qty, received_qty_saved, received_qty, mrp, skipped, freebie_article, has_mfg_code
-			from `tabPurchase Order Item` 
-			where (received_qty_saved + received_qty) < qty and skipped = 0 and docstatus != 2 and parent = '{request_data.get('purchase_order')}'
-			order by idx""",
-			as_dict=True)
+		poi = frappe.qb.DocType("Purchase Order Item")
+		data = (
+			frappe.qb.from_(poi)
+			.select(
+				poi.name, poi.item_code, poi.item_name, poi.qty, poi.received_qty_saved, poi.received_qty,
+				poi.mrp, poi.skipped, poi.freebie_article, poi.has_mfg_code,
+			)
+			.where(
+				((poi.received_qty_saved + poi.received_qty) < poi.qty)
+				& (poi.skipped == 0)
+				& (poi.docstatus != 2)
+				& (poi.parent == request_data.get('purchase_order'))
+			)
+			.orderby(poi.idx)
+			.run(as_dict=True)
+		)
+		barcode_map = get_barcode_map([row.item_code for row in data])   # all lines' barcodes in one query
 		for row in data:
-			item_barcodes = frappe.get_all("Item Barcode",{'parent': row.item_code},pluck='barcode')
-			row.update({'barcodes': item_barcodes})
+			row.update({'barcodes': barcode_map.get(row.item_code, [])})
 		return data
 
 @frappe.whitelist()
@@ -53,12 +68,11 @@ def get_skipped_purchase_order_items():
 	if frappe.request.data:
 		request_data = json.loads(frappe.request.data)
 		validate_purchase_order(request_data)
-		data = frappe.db.sql(f"""
-			select name, item_code, item_name, qty, received_qty, mrp, skipped
-			from `tabPurchase Order Item` 
-			where skipped = 1 and docstatus != 2 and parent = '{request_data.get('purchase_order')}'
-			order by idx""",
-			as_dict=True)
+		data = frappe.get_list(
+			"Purchase Order Item",
+			filters={"skipped": 1, "docstatus": ["!=", 2], "parent": request_data.get('purchase_order')},
+			fields=["name", "item_code", "item_name", "qty", "received_qty", "mrp", "skipped"],
+			order_by="idx", parent_doctype="Purchase Order")
 		return data
 
 @frappe.whitelist()
@@ -72,33 +86,17 @@ def get_po_item_detail():
 		po_item = request_data.get('purchase_order_item')
 
 		if not request_data.get('parent_warehouse'):
-			frappe.throw("Please define parent warehouse.")
+			frappe.throw(_("Please define parent warehouse."))
 		parent_warehouse = request_data.get('parent_warehouse')
 
-		po_detail = frappe.db.sql(f"""
-				select po.name, po.supplier, i.has_mfg_code, po.total_qty_count, po.total_received_count, po.pr_submitted_count,
-				poi.name as purchase_order_item, poi.item_code, poi.item_name, poi.qty, poi.mrp, poi.received_qty_saved, poi.received_qty,
-				i.mrp, i.freebie_article, i.shelf_life_in_days
-				from `tabPurchase Order` as po
-				left join `tabPurchase Order Item` as poi on poi.parent = po.name
-				left join `tabItem` as i on i.name = poi.item_code
-				where po.name = '{po}' and poi.name = '{po_item}'
-		""",as_dict=True)
+		po_detail = get_po_detail(po, po_item)
 
 		item_code = frappe.db.get_value("Purchase Order Item", po_item,'item_code')
 
-		item_barcodes = frappe.get_all("Item Barcode",{'parent': item_code},pluck='barcode')
-		pack, mrp = [], []
-		barcode_condition = " or ".join('barcode like ' + "'" + barcode[0:13] + "%'" for barcode in item_barcodes if barcode)
-		if barcode_condition:
-			items = frappe.db.sql(f"select parent from `tabItem Barcode` where {barcode_condition}",as_dict=True)
-			items = [item['parent'] for item in items]
-			for item in items:
-				pack.append(frappe.db.get_value("Item",{'name':item},'freebie_article'))
-				mrp.append(frappe.db.get_value("Item",{'name':item},'mrp'))
-		variants = {'pack': set(pack), 'mrp': set(mrp)}
+		item_barcodes = frappe.get_list("Item Barcode",{'parent': item_code},pluck='barcode', parent_doctype="Item")
+		variants = get_variants(item_barcodes)
 		
-		uoms = frappe.get_all("UOM Conversion Detail",{'parent': item_code},['idx','uom','weight','conversion_factor'], order_by='idx')
+		uoms = frappe.get_list("UOM Conversion Detail",{'parent': item_code},['idx','uom','weight','conversion_factor'], order_by='idx', parent_doctype="Item")
 		data = []
 		if po_detail:
 			data = po_detail[0].update({
@@ -116,23 +114,49 @@ def update_po_item():
 	if frappe.request.data:
 		request_data = json.loads(frappe.request.data)
 		validate_purchase_order_item(request_data)
+		validate_parent_purchase_order(request_data)
 		if "skipped" not in request_data:
 			frappe.throw(_("Please define skipped value."))
 		frappe.db.set_value("Purchase Order Item",request_data.get("purchase_order_item"),'skipped',request_data.get("skipped"))
 		return {'msg': "Purchase Order Item updated",'name': request_data.get("purchase_order_item"),'skipped': request_data.get("skipped")}
 
+def get_po_detail(po, po_item):
+	purchase_order = frappe.qb.DocType("Purchase Order")
+	poi = frappe.qb.DocType("Purchase Order Item")
+	item = frappe.qb.DocType("Item")
+	# Both mrp columns are selected, as before; as_dict keeps the last one (Item.mrp).
+	return (
+		frappe.qb.from_(purchase_order)
+		.left_join(poi).on(poi.parent == purchase_order.name)
+		.left_join(item).on(item.name == poi.item_code)
+		.select(
+			purchase_order.name, purchase_order.supplier, item.has_mfg_code, purchase_order.total_qty_count,
+			purchase_order.total_received_count, purchase_order.pr_submitted_count,
+			poi.name.as_("purchase_order_item"), poi.item_code, poi.item_name, poi.qty, poi.mrp,
+			poi.received_qty_saved, poi.received_qty,
+			item.mrp, item.freebie_article, item.shelf_life_in_days,
+		)
+		.where((purchase_order.name == po) & (poi.name == po_item))
+		.run(as_dict=True)
+	)
+
 def validate_purchase_order(request_data):
 	if not request_data.get('purchase_order'):
-		frappe.throw("Select Purchase Order to get items.")
+		frappe.throw(_("Select Purchase Order to get items."))
 	if not frappe.db.exists("Purchase Order",request_data.get("purchase_order")):
-		frappe.throw("Purchase Order {} not exists.".format(request_data.get("purchase_order")))
+		frappe.throw(_("Purchase Order {} not exists.").format(request_data.get("purchase_order")))
 	if not frappe.has_permission("Purchase Order","read",request_data.get("purchase_order")) or not frappe.has_permission("Purchase Order","write",request_data.get("purchase_order")):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	if frappe.db.get_value("Purchase Order",request_data.get('purchase_order'),'docstatus') == 2:
-		frappe.throw("Purchase Order {} is Cancelled.".format(request_data.get("purchase_order")))
+		frappe.throw(_("Purchase Order {} is Cancelled.").format(request_data.get("purchase_order")))
+
+def validate_parent_purchase_order(request_data):
+	"""Access check on the Purchase Order that owns the requested line."""
+	purchase_order = frappe.db.get_value("Purchase Order Item", request_data.get("purchase_order_item"), "parent")
+	validate_purchase_order({"purchase_order": purchase_order})
 
 def validate_purchase_order_item(request_data):
 	if not request_data.get('purchase_order_item'):
-		frappe.throw("Select Purchase Order Item to get details.")
+		frappe.throw(_("Select Purchase Order Item to get details."))
 	if not frappe.db.exists("Purchase Order Item",request_data.get("purchase_order_item")):
-		frappe.throw("Purchase Order Item {} not exists.".format(request_data.get("purchase_order_item")))
+		frappe.throw(_("Purchase Order Item {} not exists.").format(request_data.get("purchase_order_item")))

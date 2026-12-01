@@ -1,0 +1,60 @@
+{
+    "Quotation": [
+        {
+            "doctype": "Quotation",
+            "fieldname": "base_rounded_total",
+            "property": "hidden",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Quotation",
+            "fieldname": "base_rounded_total",
+            "property": "print_hide",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Quotation",
+            "fieldname": "disable_rounded_total",
+            "property": "default",
+            "value": "1",
+            "property_type": "Text",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Quotation",
+            "fieldname": "in_words",
+            "property": "hidden",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Quotation",
+            "fieldname": "in_words",
+            "property": "print_hide",
+            "value": "0",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Quotation",
+            "fieldname": "rounded_total",
+            "property": "hidden",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        },
+        {
+            "doctype": "Quotation",
+            "fieldname": "rounded_total",
+            "property": "print_hide",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        }
+    ]
+}

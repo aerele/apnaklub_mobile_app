@@ -1,0 +1,20 @@
+{
+    "Notification Settings": [
+        {
+            "doctype": "Notification Settings",
+            "fieldname": null,
+            "property": "translate_link_fields",
+            "value": "",
+            "property_type": "Check",
+            "for_doctype": true
+        },
+        {
+            "doctype": "Notification Settings",
+            "fieldname": "enable_email_notifications",
+            "property": "default",
+            "value": "0",
+            "property_type": "Text",
+            "for_doctype": false
+        }
+    ]
+}

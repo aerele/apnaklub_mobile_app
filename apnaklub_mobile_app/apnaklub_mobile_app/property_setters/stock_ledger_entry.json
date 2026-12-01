@@ -1,0 +1,12 @@
+{
+    "Stock Ledger Entry": [
+        {
+            "doctype": "Stock Ledger Entry",
+            "fieldname": "warehouse_type",
+            "property": "search_index",
+            "value": "1",
+            "property_type": "Check",
+            "for_doctype": false
+        }
+    ]
+}
