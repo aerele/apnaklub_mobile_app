@@ -1,0 +1,102 @@
+{
+    "Purchase Receipt Item": [
+        {
+            "doctype": "Purchase Receipt Item",
+            "fieldname": "rate",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_supplier && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Purchase Receipt Item",
+            "fieldname": "base_rate",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_supplier && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Purchase Receipt Item",
+            "fieldname": "net_rate",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_supplier && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Purchase Receipt Item",
+            "fieldname": "amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_supplier && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Purchase Receipt Item",
+            "fieldname": "net_amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_supplier && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Purchase Receipt Item",
+            "fieldname": "cess_amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_supplier && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Purchase Receipt Item",
+            "fieldname": "sgst_amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_supplier && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Purchase Receipt Item",
+            "fieldname": "igst_amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_supplier && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Purchase Receipt Item",
+            "fieldname": "cgst_amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_supplier && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Purchase Receipt Item",
+            "fieldname": "taxable_value",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_supplier && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Purchase Receipt Item",
+            "fieldname": "base_net_rate",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_supplier && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Purchase Receipt Item",
+            "fieldname": "valuation_rate",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_supplier && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Purchase Receipt Item",
+            "fieldname": "base_amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_supplier && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Purchase Receipt Item",
+            "fieldname": "base_net_amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_supplier && frappe.user.has_role('Rate Viewer'))"
+        }
+    ]
+}

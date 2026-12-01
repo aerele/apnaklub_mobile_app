@@ -1,0 +1,62 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2023-03-24 10:47:58.599949",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "auto_create_delivery_note_from_pick_list",
+  "auto_create_sales_invoice_from_delivery_note",
+  "create_dn_and_si_in_background",
+  "warehouse_email"
+ ],
+ "fields": [
+  {
+   "default": "0",
+   "fieldname": "auto_create_delivery_note_from_pick_list",
+   "fieldtype": "Check",
+   "label": "Auto create delivery note from pick list"
+  },
+  {
+   "default": "0",
+   "fieldname": "auto_create_sales_invoice_from_delivery_note",
+   "fieldtype": "Check",
+   "label": "Auto create sales invoice from delivery note"
+  },
+  {
+   "default": "0",
+   "fieldname": "create_dn_and_si_in_background",
+   "fieldtype": "Check",
+   "label": "Create DN and SI in background"
+  },
+  {
+   "fieldname": "warehouse_email",
+   "fieldtype": "Data",
+   "label": "Warehouse Email"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2024-02-02 14:01:15.432075",
+ "modified_by": "Administrator",
+ "module": "Apnaklub Mobile App",
+ "name": "Apnaklub Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

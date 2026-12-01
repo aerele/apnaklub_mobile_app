@@ -1,0 +1,45 @@
+{
+    "Purchase Order": [
+        {
+            "fieldname": "custom_department",
+            "fieldtype": "Link",
+            "label": "Department",
+            "insert_after": "get_items_from_open_material_requests",
+            "options": "Department",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldname": "custom_approver_1",
+            "fieldtype": "Link",
+            "label": "Approver 1",
+            "insert_after": "schedule_date",
+            "options": "User",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldname": "custom_approver_2",
+            "fieldtype": "Link",
+            "label": "Approver 2",
+            "insert_after": "custom_department",
+            "options": "User",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldname": "custom_reopen",
+            "fieldtype": "Select",
+            "label": "Open-Close",
+            "insert_after": "custom_approver_2",
+            "is_hidden": 1,
+            "options": "0\n1\n2",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldname": "custom_po_budgeting_enable",
+            "fieldtype": "Check",
+            "label": "PO budgeting Enable",
+            "insert_after": "submitted_mobile",
+            "allow_on_submit":1,
+            "module": "Apnaklub Mobile App"
+        }
+    ]
+}

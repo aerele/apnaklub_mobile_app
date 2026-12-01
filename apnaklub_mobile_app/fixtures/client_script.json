@@ -1,0 +1,46 @@
+[
+ {
+  "docstatus": 0,
+  "doctype": "Client Script",
+  "dt": "Purchase Receipt",
+  "enabled": 1,
+  "modified": "2023-02-02 12:08:48.129153",
+  "module": null,
+  "name": "Mandatory Attachment",
+  "script": "frappe.ui.form.on('Purchase Receipt', {\r\n\tbefore_workflow_action: (frm) => {\r\n        if ((frm.selected_workflow_action !== \"Send for Approval\" )) {\r\n            //frm.set_df_property(\"problem_code\", \"reqd\", 1);         \r\n            //frm.toggle_reqd(\"problem_code\",true);\r\n            if(frm.doc.attachment == null & frm.doc.is_internal_supplier === 0){\r\n                frappe.throw(\"Please fill the mandatory field 'Attachment'\");\r\n                frappe.validated = false;\r\n            }\r\n        }\r\n    },\r\n//     onload: function(frm) {\r\n//         // if (frm.doc.items.length > 0) {\r\n//         //     frappe.db.get_value('Purchase Order', {'name': frm.doc.items[0].purchase_order}, 'set_warehouse').then(response => {\r\n//         //         frm.set_value('target_warehouse',response.message.set_warehouse);\r\n// \t       // });\r\n//         // }\r\n//         if (frm.doc.set_warehouse !== null) {\r\n//             frm.set_value ('set_warehouse', null);\r\n// \t    }\r\n// \t}\r\n});",
+  "view": "Form"
+ },
+ {
+  "docstatus": 0,
+  "doctype": "Client Script",
+  "dt": "Purchase Order",
+  "enabled": 1,
+  "modified": "2023-02-08 14:51:54.178216",
+  "module": null,
+  "name": "PO Parent Warehouse",
+  "script": "frappe.ui.form.on('Purchase Order', {\n    onload: function(frm) {\n        frm.set_query(\"parent_warehouse\", function() {\n            return {\n            \"filters\": { \"is_group\": 1 }\n            };\n        });\n        // if (frm.doc.status !== 'Closed' && frm.doc.status == 'Submitted' ) {\n        //     if (frm.today() > frm.doc.schedule_date) {\n        //         frm.set_value ('status', 'Closed');\n        //     }\n        // }\n    },\n    before_workflow_action: function (frm, cdt, cdn) {\n        var lst = [];\n        frm.doc.items.forEach(function(row) {\n            if (frm.selected_workflow_action !== 'Approval Pending') {\n                if (row.rate > row.mrp) {\n                    lst.push(row.idx);\n                    frappe.msgprint (`Rate is greater than MRP for Row: ${row.idx}`);\n                }\n            }\n        });\n        if (lst && lst.length > 0){\n            frappe.throw(`Rate is greater than MRP for following rows: ${lst.join(\", \")}`);\n        }\n    }\n});",
+  "view": "Form"
+ },
+ {
+  "docstatus": 0,
+  "doctype": "Client Script",
+  "dt": "Sales Order",
+  "enabled": 1,
+  "modified": "2023-01-30 19:08:04.090866",
+  "module": null,
+  "name": "Sales Order",
+  "script": "frappe.ui.form.on(\"Sales Order\", {\n    onload: function(frm){\n        if (frm.doc.status != 'Closed'){\n            setInterval(() => {\n                frm.add_custom_button(__('Close'), () => {\n                    frm.cscript.update_status(\"Close\", \"Closed\");\n                }, __('Status'));\n                frm.remove_custom_button(\"Sales Invoice\", 'Create');\n            }, 50);\n        }\n    }\n});",
+  "view": "Form"
+ },
+ {
+  "docstatus": 0,
+  "doctype": "Client Script",
+  "dt": "Delivery Note",
+  "enabled": 0,
+  "modified": "2023-02-09 15:50:51.654406",
+  "module": null,
+  "name": "Delivery Note Status",
+  "script": "frappe.ui.form.on('Delivery Note', {\n\tonload: function(frm) {\n\t    if (frm.doc.total_internal_received_qty === 0){\n\t        frm.set_value(\"purchase_receipt_status\", 'Not Received');\n\t    }\n\t    else if (frm.doc.total_internal_received_qty > 0 && frm.doc.total_internal_received_qty != frm.doc.total_item_count){\n\t        frm.set_value('purchase_receipt_status', 'Partially Received');\n\t    }\n\t    else if (frm.doc.total_internal_received_qty == frm.doc.total_item_count){\n\t        frm.set_value('purchase_receipt_status', 'Completely Received');\n\t    }\n\t    else if (frm.doc.is_return == 1 && frm.doc.total_item_count + frm.doc.total_returned_qty == frm.doc.total_internal_received_qty){\n\t        frm.set_value('purchase_receipt_status', 'Closed');\n\t    }\n\t}\n});",
+  "view": "Form"
+ }
+]

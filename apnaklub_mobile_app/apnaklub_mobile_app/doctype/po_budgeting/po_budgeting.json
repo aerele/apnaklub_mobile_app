@@ -1,0 +1,85 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:department",
+ "creation": "2024-07-19 14:10:05.767730",
+ "default_view": "List",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "department",
+  "column_break_ijpmt",
+  "po_budget",
+  "section_break_yxouo",
+  "budget_utilized"
+ ],
+ "fields": [
+  {
+   "fieldname": "department",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Department",
+   "options": "Department",
+   "reqd": 1,
+   "read_only_depends_on":"eval:!doc.__islocal"
+  },
+  {
+   "fieldname": "column_break_ijpmt",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "po_budget",
+   "fieldtype": "Table",
+   "label": "PO Budget",
+   "options": "PO Budget"
+  },
+  {
+   "fieldname": "section_break_yxouo",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "budget_utilized",
+   "fieldtype": "Table",
+   "label": "Budget Utilized",
+   "options": "Budget Utilized"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2024-08-22 15:53:20.700691",
+ "modified_by": "Administrator",
+ "module": "Apnaklub Mobile App",
+ "name": "PO Budgeting",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Admin",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

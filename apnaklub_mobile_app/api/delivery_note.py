@@ -1,0 +1,388 @@
+import frappe
+import json
+from frappe.utils import flt
+from frappe import _
+from frappe.model.mapper import get_mapped_doc
+from erpnext.controllers.accounts_controller import get_taxes_and_charges
+from apnaklub_mobile_app.api.warehouse import get_batch_qty, validate_warehouse, get_bin_qty
+from erpnext.stock.doctype.batch.batch import get_batches
+
+@frappe.whitelist()
+def get_delivery_notes():
+	if frappe.request.data:
+		request_data = json.loads(frappe.request.data)
+		validate_warehouse(request_data)
+		data = frappe.db.sql(f"""
+				select 
+					dn.name, dn.set_target_warehouse, dn.total_item_count, 
+					dn.total_internal_received_qty, dn.pr_submitted_count, dn.total_returned_qty,
+					dn.submitted_mobile, dn.order_id
+				from 
+					`tabDelivery Note` as dn
+				join `tabWarehouse` as w on w.name = dn.set_target_warehouse
+				where 
+					dn.is_internal_customer = 1 and dn.docstatus = 1 and status != 'Closed' and dn.purchase_receipt_status not in ('Closed', 'Completely Received') and dn.is_return = 0 and 
+					w.destination_warehouse = '{request_data.get('warehouse')}'
+				order by dn.name desc""",
+				as_dict=True)
+		return {'count': len(data),'data': data}
+
+@frappe.whitelist()
+def get_remaining_delivery_note_items():
+	if frappe.request.data:
+		request_data = json.loads(frappe.request.data)
+		validate_delivery_note(request_data)
+		data = frappe.db.sql(f"""
+			select dni.name, dni.item_code, dni.item_name, dni.qty, dni.mrp, dni.skipped, dni.internal_received_qty, dni.custom_freebie_article, b.mfg_code, dni.received_qty, dni.returned_qty
+			from `tabDelivery Note Item` as dni
+		  left join `tabBatch` as b on b.name = dni.batch_no
+			where  dni.qty > (dni.internal_received_qty + dni.received_qty + dni.returned_qty) and dni.skipped = 0 and dni.docstatus != 2 and dni.parent = '{request_data.get('delivery_note')}'
+			order by dni.idx""",
+			as_dict=True)
+		for row in data:
+			item_barcodes = frappe.get_all("Item Barcode",{'parent': row.item_code},pluck='barcode')
+			row.update({'barcodes': item_barcodes})
+		return data
+
+@frappe.whitelist()
+def get_skipped_delivery_note_items():
+	if frappe.request.data:
+		request_data = json.loads(frappe.request.data)
+		validate_delivery_note(request_data)
+		data = frappe.db.sql(f"""
+			select name, item_code, item_name, qty, internal_received_qty, mrp, skipped
+			from `tabDelivery Note Item` 
+			where skipped = 1 and docstatus != 2 and parent = '{request_data.get('delivery_note')}'
+			order by idx""",
+			as_dict=True)
+		return data 
+
+
+
+@frappe.whitelist()
+def get_dn_item_detail():
+	if frappe.request.data:
+		request_data = json.loads(frappe.request.data)
+		validate_delivery_note(request_data)
+		validate_delivery_note_item(request_data)
+		dn = request_data.get('delivery_note')
+		dn_item = request_data.get('delivery_note_item')
+		if not request_data.get('parent_warehouse'):
+			frappe.throw("Please define parent warehouse.")
+
+		parent_warehouse = request_data.get('parent_warehouse')
+
+		dn_detail = frappe.db.sql(f"""
+				select dn.name, dn.order_id, dn.customer, dn.status, dn.total_item_count, dn.total_internal_received_qty, dn.pr_submitted_count, dn.total_returned_qty,
+				dni.name as delivery_note_item, dni.item_code, dni.item_name, dni.qty, dni.mrp, dni.internal_received_qty, dni.received_qty, dni.returned_qty,
+				i.mrp, i.freebie_article, i.shelf_life_in_days,
+				dni.batch_no as batch_name, b.manufacturing_date as batch_manufacturing_date, b.batch_qty,
+				b.expiry_date as batch_expiry_date, b.created_through_mobile_app as batch_created_through_mobile_app
+				from `tabDelivery Note` as dn
+				left join `tabDelivery Note Item` as dni on dni.parent = dn.name
+				left join `tabItem` as i on i.name = dni.item_code
+				left join `tabBatch` as b on b.name = dni.batch_no
+				where dn.name = '{dn}' and dni.name = '{dn_item}'
+		""",as_dict=True)
+
+		item_code = frappe.db.get_value("Delivery Note Item", dn_item,'item_code')
+
+		item_barcodes = frappe.get_all("Item Barcode",{'parent': item_code},pluck='barcode')
+		barcode_condition = " or ".join('barcode like ' + "'" + barcode[0:13] + "%'" for barcode in item_barcodes if barcode)
+		pack, mrp = [], []
+		if barcode_condition:
+			items = frappe.db.sql(f"select parent from `tabItem Barcode` where {barcode_condition}",as_dict=True)
+			items = [item['parent'] for item in items]
+			for item in items:
+				pack.append(frappe.db.get_value("Item",{'name':item},'freebie_article'))
+				mrp.append(frappe.db.get_value("Item",{'name':item},'mrp'))
+		variants = {'pack': set(pack), 'mrp': set(mrp)}
+		
+		uoms = frappe.get_all("UOM Conversion Detail",{'parent': item_code},['idx','uom','weight','conversion_factor'], order_by='idx')
+
+		data = dn_detail[0].update({
+			'barcodes': item_barcodes,
+			'variants': variants,
+			'uoms' : uoms,
+			#'warehouses': [get_bin_qty(item_code= item_code,parent_warehouse= parent_warehouse)],
+			'other_batches': [get_batch_qty(item_code=item_code,parent_warehouse= parent_warehouse)]
+		})
+		 
+		return data
+
+@frappe.whitelist()
+def update_dn_item():
+	if frappe.request.data:
+		request_data = json.loads(frappe.request.data)
+		validate_delivery_note_item(request_data)
+		if "skipped" not in request_data:
+			frappe.throw(_("Please define skipped value."))
+		frappe.db.set_value("Delivery Note Item",request_data.get("delivery_note_item"),'skipped',request_data.get("skipped"))
+		return {'msg': "Delivery Note Item updated",'name': request_data.get("delivery_note_item"),'skipped': request_data.get("skipped")}
+
+def validate_delivery_note(request_data):
+	if not request_data.get('delivery_note'):
+		frappe.throw("Select Delivery Note to get items.")
+	if not frappe.db.exists("Delivery Note",request_data.get("delivery_note")):
+		frappe.throw("Delivery Note {} not exists.".format(request_data.get("delivery_note")))
+	if not frappe.has_permission("Delivery Note","read",request_data.get("delivery_note")) or not frappe.has_permission("Delivery Note","write",request_data.get("delivery_note")):
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	if frappe.db.get_value("Delivery Note",request_data.get('delivery_note'),'docstatus') == 2:
+		frappe.throw("Delivery Note {} is Cancelled.".format(request_data.get("delivery_note")))
+
+def validate_delivery_note_item(request_data):
+	if not request_data.get('delivery_note_item'):
+		frappe.throw("Select Delivery Note Item to get details.")
+	if not frappe.db.exists("Delivery Note Item",request_data.get("delivery_note_item")):
+		frappe.throw("Delivery Note Item {} not exists.".format(request_data.get("delivery_note_item")))
+
+@frappe.whitelist()
+def create_internal_purchase_receipt():
+	if frappe.request.data:
+		request_data = json.loads(frappe.request.data)
+		validate_delivery_note_item(request_data)
+		if not request_data.get('qty'):
+			frappe.throw("Please enter quantity for creating purchase receipt.")
+		if not request_data.get('warehouse'):
+			frappe.throw("Please enter warehouse for creating purchase receipt.")
+		
+		qty = flt(request_data.get('qty'))
+		warehouse = request_data.get('warehouse')
+		delivery_note_item = frappe.db.get_value("Delivery Note Item",request_data.get('delivery_note_item'),['*'],as_dict=True)
+		internal_pr_validation(warehouse, delivery_note_item.item_code,delivery_note_item.batch_no)
+			
+		dn_remaining_qty = (flt(delivery_note_item.qty) - flt(delivery_note_item.internal_received_qty))
+		if qty > dn_remaining_qty:
+			frappe.throw(f"Quantity can not be greater than {dn_remaining_qty}")
+		
+		dn_items = frappe.get_all("Delivery Note Item",{'parent':delivery_note_item.parent,'docstatus':['!=',2]},pluck='name')
+		
+		pr_exits = frappe.db.sql("""
+			select pri.name
+			from `tabPurchase Receipt Item` pri
+			where docstatus != 2 and docstatus = 0 and pri.delivery_note_item IN ({0})""".format(
+			",".join(["%s"] * len(dn_items)),
+		),
+		tuple(dn_items),
+	)
+		if pr_exits:
+			pr_exits = pr_exits[0][0]
+			update_purchase_receipt(pr_exits, delivery_note_item, qty, warehouse)
+		else:
+			doc = make_inter_company_purchase_receipt(delivery_note_item.parent, None, delivery_note_item.name, warehouse, qty)
+			doc.save(ignore_permissions=True)
+			# Set Specified Warehouse as Defualt Value of Warehouse was fetched on creation
+			for i in doc.items:
+				i.warehouse = warehouse
+			doc.save(ignore_permissions=True)
+			frappe.msgprint(f"Purchase Receipt {doc.name} created against {delivery_note_item.parent}.")
+
+def update_purchase_receipt(pr_exits, delivery_note_item, qty, warehouse):
+		purchase_receipt = frappe.db.get_value("Purchase Receipt Item", pr_exits, 'parent')
+		purchase_receipt_doc = frappe.get_doc("Purchase Receipt", purchase_receipt)
+		conversion_rate = frappe.db.get_value("Delivery Note",delivery_note_item.parent,'conversion_rate')
+		from_warehouse = frappe.db.get_value("Delivery Note",delivery_note_item.parent,'set_target_warehouse')
+
+		if abs(delivery_note_item.internal_received_qty) < abs(delivery_note_item.qty):
+			pr_item_exists = frappe.db.exists("Purchase Receipt Item",{'delivery_note_item': delivery_note_item.name,'docstatus': 0})
+			if pr_item_exists:
+				for item in purchase_receipt_doc.items:
+					if item.name == pr_item_exists:
+						item.qty =  qty
+						item.received_qty =  qty
+						item.stock_qty = qty * flt(delivery_note_item.conversion_factor),
+						item.warehouse = warehouse
+			else:
+				purchase_receipt_doc.append('items',{
+					'delivery_note_item': delivery_note_item.name,
+					'purchase_order': delivery_note_item.purchase_order,
+					"bom": delivery_note_item.bom,
+					"material_request": delivery_note_item.material_request,
+					"material_request_item": delivery_note_item.material_request_item,
+					'item_code': delivery_note_item.item_code,
+					'qty':  qty,
+					'stock_qty' : qty * flt(delivery_note_item.conversion_factor),
+					'amount': qty * flt(delivery_note_item.rate),
+					'base_amount': (qty * flt(delivery_note_item.rate) * flt(conversion_rate)),
+					'warehouse': warehouse,
+					'from_warehouse': from_warehouse,
+					'batch_no': delivery_note_item.batch_no
+				})
+			purchase_receipt_doc.save(ignore_permissions=True)
+			frappe.msgprint(f"Purchase Receipt {purchase_receipt_doc.name} updated against {delivery_note_item.parent}.")
+
+
+@frappe.whitelist()
+def make_inter_company_purchase_receipt(source_name, target_doc=None, dn_item= None, warehouse =None, qty = 0):
+	return make_inter_company_transaction("Delivery Note", source_name, target_doc, dn_item, warehouse, qty)
+
+
+def make_inter_company_transaction(doctype, source_name,target_doc=None, dn_item= None, warehouse =None,qty = 0):
+	from erpnext.accounts.doctype.sales_invoice.sales_invoice import (
+		get_inter_company_details,
+		set_purchase_references,
+		update_address,
+		update_taxes,
+		validate_inter_company_transaction,
+	)
+
+	if doctype == "Delivery Note":
+		source_doc = frappe.get_doc(doctype, source_name)
+		target_doctype = "Purchase Receipt"
+		source_document_warehouse_field = "target_warehouse"
+		target_document_warehouse_field = "from_warehouse"
+	else:
+		source_doc = frappe.get_doc(doctype, source_name)
+		target_doctype = "Delivery Note"
+		source_document_warehouse_field = "from_warehouse"
+		target_document_warehouse_field = "target_warehouse"
+
+	validate_inter_company_transaction(source_doc, doctype)
+	details = get_inter_company_details(source_doc, doctype)
+
+	def set_missing_values(source, target):
+		target.run_method("set_missing_values")
+		set_purchase_references(target)
+
+		if target.doctype == "Purchase Receipt":
+			master_doctype = "Purchase Taxes and Charges Template"
+		else:
+			master_doctype = "Sales Taxes and Charges Template"
+
+		if not target.get("taxes") and target.get("taxes_and_charges"):
+			for tax in get_taxes_and_charges(master_doctype, target.get("taxes_and_charges")):
+				target.append("taxes", tax)
+
+	def update_details(source_doc, target_doc, source_parent):
+		target_doc.inter_company_invoice_reference = source_doc.name
+		if target_doc.doctype == "Purchase Receipt":
+			target_doc.company = details.get("company")
+			target_doc.supplier = details.get("party")
+			target_doc.buying_price_list = source_doc.selling_price_list
+			target_doc.is_internal_supplier = 1
+			target_doc.inter_company_reference = source_doc.name
+
+			# Invert the address on target doc creation
+			update_address(target_doc, "supplier_address", "address_display", source_doc.company_address)
+			update_address(
+				target_doc, "shipping_address", "shipping_address_display", source_doc.customer_address
+			)
+			update_address(
+				target_doc, "billing_address", "billing_address_display", source_doc.customer_address
+			)
+
+			update_taxes(
+				target_doc,
+				party=target_doc.supplier,
+				party_type="Supplier",
+				company=target_doc.company,
+				doctype=target_doc.doctype,
+				party_address=target_doc.supplier_address,
+				company_address=target_doc.shipping_address,
+			)
+		else:
+			target_doc.company = details.get("company")
+			target_doc.customer = details.get("party")
+			target_doc.company_address = source_doc.supplier_address
+			target_doc.selling_price_list = source_doc.buying_price_list
+			target_doc.is_internal_customer = 1
+			target_doc.inter_company_reference = source_doc.name
+
+			# Invert the address on target doc creation
+			update_address(
+				target_doc, "company_address", "company_address_display", source_doc.supplier_address
+			)
+			update_address(
+				target_doc, "shipping_address_name", "shipping_address", source_doc.shipping_address
+			)
+			update_address(target_doc, "customer_address", "address_display", source_doc.shipping_address)
+
+			update_taxes(
+				target_doc,
+				party=target_doc.customer,
+				party_type="Customer",
+				company=target_doc.company,
+				doctype=target_doc.doctype,
+				party_address=target_doc.customer_address,
+				company_address=target_doc.company_address,
+				shipping_address_name=target_doc.shipping_address_name,
+			)
+
+	def update_item(obj, target, source_parent):
+		target.qty = qty
+		target.stock_qty = (qty) * flt(obj.conversion_factor)
+		target.amount = (qty) * flt(obj.rate)
+		target.base_amount = (
+			(qty) * flt(obj.rate) * flt(source_parent.conversion_rate)
+		)
+		target.warehouse = warehouse
+
+	doclist = get_mapped_doc(
+		doctype,
+		source_name,
+		{
+			doctype: {
+				"doctype": target_doctype,
+				"postprocess": update_details,
+				"field_no_map": ["taxes_and_charges", "set_warehouse"],
+			},
+			doctype
+			+ " Item": {
+				"doctype": target_doctype + " Item",
+				"field_map": {
+					source_document_warehouse_field: target_document_warehouse_field,
+					"name": "delivery_note_item",
+					"batch_no": "batch_no",
+					"serial_no": "serial_no",
+					"purchase_order": "purchase_order",
+					"purchase_order_item": "purchase_order_item",
+					"material_request": "material_request",
+					"Material_request_item": "material_request_item",
+				},
+				"field_no_map": ["warehouse"],
+				"postprocess": update_item,
+				"condition": lambda doc: abs(doc.internal_received_qty) < abs(doc.qty) and doc.name == dn_item,
+			},
+		},
+		target_doc,
+		set_missing_values,
+	)
+
+	return doclist
+
+@frappe.whitelist()
+def get_purchase_receipt_items_for_dn():
+	if frappe.request.data:
+		request_data = json.loads(frappe.request.data)
+		validate_delivery_note(request_data)
+		dn_items = frappe.get_all("Delivery Note Item",{'parent':request_data.get("delivery_note"),'docstatus':['!=',2]},pluck='name')
+		data = frappe.db.sql("""
+			select pri.parent as purchase_receipt, pr.docstatus, pri.name, pri.item_code, pri.item_name, pri.mrp, pri.qty, pri.parent_sku, pri.delivery_note_item, pri.warehouse,dn_item.qty as dn_item_qty, pri.freebie_article
+			from `tabPurchase Receipt Item` pri
+			join `tabDelivery Note Item` as dn_item ON dn_item.name = pri.delivery_note_item
+   			join `tabPurchase Receipt`as pr ON pr.name = pri.parent
+			where pri.docstatus != 2 and pri.delivery_note_item IN ({0})
+			order by pri.idx""".format(
+			",".join(["%s"] * len(dn_items)),
+		),
+		tuple(dn_items),as_dict=True
+	 )
+		# data = frappe.db.sql(f"""
+		# 	select pri.name, pri.item_code, pri.item_name, pri.mrp, pri.qty, pri.delivery_note_item
+		# 	from `tabPurchase Receipt Item` pri
+		# 	join `tabDelivery Note Item` as dn_item ON dn_item.name = pri.delivery_note_item
+		# 	join `tabDelivery Note` as dn ON dn.name = dn_item.parent
+		# 	where pri.delivery_note_item IN {dn_items}'
+		# 	order by pri.idx""",
+		# 	as_dict=True)
+		return data
+
+def internal_pr_validation(warehouse, item_code, batch_no):
+	parent_name = frappe.db.get_value("Item", item_code, 'parent_name')
+	if parent_name and '-S ' in frappe.db.get_value("Warehouse", warehouse, 'parent_warehouse'): # check for saleable warehouse
+		batches = get_batch_qty(warehouse=warehouse)
+		for d in batches:
+			if frappe.db.get_value("Item", d.item_code, 'parent_name') == parent_name and d.item_code != item_code:
+				frappe.throw(f"The target warehouse already has an Item with the same parent_name.")
+			if d.item_code == item_code and d.warehouse == warehouse and d.name != batch_no: # d.name = batch from sle
+				frappe.throw(f"{warehouse} has multiple batches for this Item.")

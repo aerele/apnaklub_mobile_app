@@ -1,0 +1,95 @@
+{
+    "Delivery Note Item": [
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "incoming_rate",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "rate",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "net_rate",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "base_rate",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "net_amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "cess_amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "sgst_amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "igst_amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "cgst_amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "base_net_rate",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "base_amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+        },
+        {
+            "doctype": "Delivery Note Item",
+            "fieldname": "base_net_amount",
+            "property": "depends_on",
+            "property_type": "Data",
+            "value": "eval: (!frappe.user.has_role('Rate Viewer')) || (!parent.is_internal_customer && frappe.user.has_role('Rate Viewer'))"
+        }
+    ]
+}

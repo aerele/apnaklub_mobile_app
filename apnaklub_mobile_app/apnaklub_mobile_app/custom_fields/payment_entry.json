@@ -1,0 +1,31 @@
+{
+    "Payment Entry": [
+        {
+            "fieldname": "custom_supplier_email_2",
+            "fieldtype": "Data",
+            "label": "Supplier Email 2",
+            "insert_after": "contact_email",
+            "options": "Email",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldname": "custom_supplier_email_3",
+            "fieldtype": "Data",
+            "label": "Supplier Email 3",
+            "insert_after": "custom_supplier_email_2",
+            "options": "Email",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldname": "custom_supplier_email_4",
+            "fieldtype": "Data",
+            "label": "Supplier Email 4",
+            "insert_after": "custom_supplier_email_3",
+            "options": "Email",
+            "read_only": 1,
+            "module": "Apnaklub Mobile App"
+        }      
+    ]
+}

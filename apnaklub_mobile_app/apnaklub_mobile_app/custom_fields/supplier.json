@@ -1,0 +1,12 @@
+{
+    "Supplier": [
+        {
+        "fieldname": "custom_department",
+        "fieldtype": "Link",
+        "label": "Department",
+        "insert_after": "country",
+        "options": "Department",
+        "module": "Apnaklub Mobile App"
+        }
+    ]
+}

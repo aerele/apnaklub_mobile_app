@@ -1,0 +1,18 @@
+include MANIFEST.in
+include requirements.txt
+include *.json
+include *.md
+include *.py
+include *.txt
+recursive-include apnaklub_mobile_app *.css
+recursive-include apnaklub_mobile_app *.csv
+recursive-include apnaklub_mobile_app *.html
+recursive-include apnaklub_mobile_app *.ico
+recursive-include apnaklub_mobile_app *.js
+recursive-include apnaklub_mobile_app *.json
+recursive-include apnaklub_mobile_app *.md
+recursive-include apnaklub_mobile_app *.png
+recursive-include apnaklub_mobile_app *.py
+recursive-include apnaklub_mobile_app *.svg
+recursive-include apnaklub_mobile_app *.txt
+recursive-exclude apnaklub_mobile_app *.pyc

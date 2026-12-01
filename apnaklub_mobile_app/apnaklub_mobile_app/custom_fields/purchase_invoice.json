@@ -1,0 +1,39 @@
+{
+    "Purchase Invoice": [
+        {
+            "fieldname": "custom_landed_cost_voucher",
+            "fieldtype": "Link",
+            "label": "Landed Cost Voucher",
+            "insert_after": "company",
+            "options": "Landed Cost Voucher",
+            "depends_on": "eval: doc.is_return",
+            "module": "Apnaklub Mobile App",
+            "allow_on_submit":1
+        },
+        {
+            "fieldname": "custom_supplier_debit_note_no",
+            "fieldtype": "Data",
+            "label": "Supplier Debit Note No",
+            "insert_after": "bill_no",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldname": "custom_landed_cost_voucher_details",
+            "fieldtype": "Section Break",
+            "label": "Landed Cost Voucher Details",
+            "insert_after": "supplied_items",
+            "depends_on": "eval: doc.custom_landed_cost_voucher",
+            "module": "Apnaklub Mobile App"
+        },
+        {
+            "fieldname": "custom_item_details",
+            "fieldtype": "Table",
+            "label": "Item Details",
+            "insert_after": "custom_landed_cost_voucher_details",
+            "options": "Item Details",
+            "depends_on": "eval: doc.custom_landed_cost_voucher",
+            "module": "Apnaklub Mobile App",
+            "allow_on_submit":1
+        }
+    ]
+}

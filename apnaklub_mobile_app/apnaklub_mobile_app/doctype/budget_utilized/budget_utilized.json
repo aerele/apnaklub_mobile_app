@@ -1,0 +1,46 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2024-07-23 14:33:55.931641",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "po_reference_number",
+  "date",
+  "utilized_amount"
+ ],
+ "fields": [
+  {
+   "fieldname": "po_reference_number",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "PO Reference Number",
+   "options": "Purchase Order"
+  },
+  {
+   "fieldname": "utilized_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Utilized Amount"
+  },
+  {
+   "fieldname": "date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Date"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2024-08-12 10:59:51.860422",
+ "modified_by": "Administrator",
+ "module": "Apnaklub Mobile App",
+ "name": "Budget Utilized",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -1,0 +1,85 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2024-07-23 13:47:42.420323",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "department",
+  "budget",
+  "utilized_amount",
+  "column_break_olpgj",
+  "remaining_budget",
+  "start_date",
+  "end_date"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "default": "0",
+   "fieldname": "budget",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Budget"
+  },
+  {
+   "columns": 2,
+   "default": "0",
+   "fieldname": "remaining_budget",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Remaining Budget",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Start Date",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "end_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "End Date",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "default": "0",
+   "fieldname": "utilized_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Utilized Amount",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "department",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Department",
+   "options": "Department"
+  },
+  {
+   "fieldname": "column_break_olpgj",
+   "fieldtype": "Column Break"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2025-01-06 18:56:57.183763",
+ "modified_by": "Administrator",
+ "module": "Apnaklub Mobile App",
+ "name": "PO Budget",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

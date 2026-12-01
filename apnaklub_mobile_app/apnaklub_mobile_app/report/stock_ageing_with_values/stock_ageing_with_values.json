@@ -1,0 +1,52 @@
+{
+ "add_total_row": 1,
+ "columns": [],
+ "creation": "2024-06-19 10:57:29.144938",
+ "disable_prepared_report": 0,
+ "disabled": 0,
+ "docstatus": 0,
+ "doctype": "Report",
+ "filters": [],
+ "idx": 0,
+ "is_standard": "Yes",
+ "letter_head": "ApnaKlub Default Letterhead",
+ "modified": "2024-06-19 11:00:16.249770",
+ "modified_by": "Administrator",
+ "module": "Apnaklub Mobile App",
+ "name": "Stock Ageing with Values",
+ "owner": "Administrator",
+ "prepared_report": 0,
+ "ref_doctype": "Item",
+ "reference_report": "",
+ "report_name": "Stock Ageing with Values",
+ "report_type": "Script Report",
+ "roles": [
+  {
+   "role": "Item Manager"
+  },
+  {
+   "role": "Stock Manager"
+  },
+  {
+   "role": "Stock User"
+  },
+  {
+   "role": "Sales User"
+  },
+  {
+   "role": "Purchase User"
+  },
+  {
+   "role": "Maintenance User"
+  },
+  {
+   "role": "Accounts User"
+  },
+  {
+   "role": "Manufacturing User"
+  },
+  {
+   "role": "All"
+  }
+ ]
+}
