@@ -34,6 +34,39 @@ def validate(self, method):
 		self.submit_time = get_datetime()
 	
 
+def before_submit(self, method):
+	"""Do not submit a Pick List that has rows of a Closed Sales Order: its Delivery Note could not be made.
+	On Hold orders are not blocked. Runs for every way of submitting (desk, API, background)."""
+	orders = get_sales_orders_of_rows(self.get("locations"))
+	if not orders:
+		return
+	closed = set(frappe.get_all("Sales Order", {"name": ["in", orders], "status": "Closed"}, pluck="name"))
+	messages = [
+		_(
+			"Cannot submit: Sales Order {0} is Closed. Remove its rows from this Pick List or re-open the Sales Order."
+		).format(get_link_to_form("Sales Order", name))
+		for name in orders
+		if name in closed
+	]
+	if not messages:
+		return
+	if len(messages) > 1:
+		messages = ["<ul>" + "".join(f"<li>{message}</li>" for message in messages) + "</ul>"]
+	frappe.throw(messages[0], title=_("Sales Order Closed"))
+
+def get_sales_orders_of_rows(rows):
+	"""The Sales Orders the rows belong to, in row order: from sales_order and from the order line
+	(sales_order_item), so clearing a row's sales_order through the API does not hide its order."""
+	orders = [row.sales_order for row in rows if row.sales_order]
+	lines = list(dict.fromkeys(row.sales_order_item for row in rows if row.sales_order_item))
+	if lines:
+		parents = dict(
+			frappe.get_all("Sales Order Item", {"name": ["in", lines]}, ["name", "parent"], as_list=True)
+		)
+		orders += [parents[line] for line in lines if line in parents]
+	return list(dict.fromkeys(orders))
+
+
 def on_cancel(self, method):
 	update_sales_order_status_on_cancel(self)
 
