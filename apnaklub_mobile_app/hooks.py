@@ -42,6 +42,7 @@ doc_events = {
 		"on_cancel": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.pick_list.on_cancel",
 		"on_trash": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.pick_list.on_trash",
 		"on_submit": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.pick_list.on_submit",
+		"before_submit": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.pick_list.before_submit",
 	},
 	"Delivery Note": {
 		"before_save": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.delivery_note.before_save",
