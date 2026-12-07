@@ -16,7 +16,8 @@ doctype_js = {
  	"Department": "apnaklub_mobile_app/customizations/department/department.js",
     "Purchase Invoice": "apnaklub_mobile_app/customizations/purchase_invoice/purchase_invoice.js",
     "Payment Entry": "apnaklub_mobile_app/customizations/payment_entry/payment_entry.js",
-    "Delivery Note": "public/js/doctype_js/delivery_note.js"
+    "Delivery Note": "public/js/doctype_js/delivery_note.js",
+	"Bin": "apnaklub_mobile_app/customizations/bin/bin.js",
 }
 
 after_migrate = "apnaklub_mobile_app.migrate.after_migrate"
