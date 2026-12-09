@@ -1,8 +1,10 @@
+import json
+
 import frappe
 from frappe import _
 from frappe.query_builder import Criterion
 from frappe.query_builder.functions import CurDate, Sum
-import json
+
 
 @frappe.whitelist()
 def get_child_warehouse():
@@ -10,7 +12,7 @@ def get_child_warehouse():
 	if frappe.request.data:
 		request_data = json.loads(frappe.request.data)
 		validate_warehouse(request_data)
-		warehouse = request_data.get('warehouse')
+		warehouse = request_data.get("warehouse")
 		lft, rgt = frappe.db.get_value("Warehouse", warehouse, ["lft", "rgt"])
 		wh = frappe.qb.DocType("Warehouse")
 		child_warehouse_list = (
@@ -20,22 +22,23 @@ def get_child_warehouse():
 			.run(as_dict=True)
 		)
 		data = {
-			'name': warehouse,
-			'warehouse_name': frappe.db.get_value("Warehouse",warehouse,'warehouse_name'),
-			'child_warehouses': child_warehouse_list
+			"name": warehouse,
+			"warehouse_name": frappe.db.get_value("Warehouse", warehouse, "warehouse_name"),
+			"child_warehouses": child_warehouse_list,
 		}
 		return data
+
 
 @frappe.whitelist()
 def get_warehouse_detail():
 	frappe.has_permission("Warehouse", "read", throw=True)
 	request_data = json.loads(frappe.request.data)
 	validate_warehouse(request_data)
-	warehouse = request_data.get('warehouse')
-	if not request_data.get('parent_warehouse'):
-			frappe.throw(_("Please define parent warehouse."))
+	warehouse = request_data.get("warehouse")
+	if not request_data.get("parent_warehouse"):
+		frappe.throw(_("Please define parent warehouse."))
 
-	parent_warehouse = request_data.get('parent_warehouse')
+	parent_warehouse = request_data.get("parent_warehouse")
 
 	bin_data = get_bin_qty(warehouse=warehouse)
 	if not bin_data:
@@ -51,39 +54,52 @@ def get_warehouse_detail():
 	data = []
 	for d in bin_data:
 		item = item_map[d.item_code]
-		data.append({
-			'warehouse': warehouse,
-			'warehouse_name': d.warehouse_name,
-			'actual_qty': d.actual_qty,
-			'item_name': item.item_name,
-			'item_code': item.item_code,
-			'parent_name': item.parent_name,
-			'mrp': item.mrp,
-			'freebie_article': item.freebie_article,
-			'barcodes': barcode_map.get(item.item_code, []),
-			'variants': variant_map.get(item.item_code),
-			'batches': [get_batch_qty(item_code=item.name, parent_warehouse=parent_warehouse)],
-			'warehouse_batches': [get_batch_qty(item_code=item.name, warehouse=warehouse)]
-		})
+		data.append(
+			{
+				"warehouse": warehouse,
+				"warehouse_name": d.warehouse_name,
+				"actual_qty": d.actual_qty,
+				"item_name": item.item_name,
+				"item_code": item.item_code,
+				"parent_name": item.parent_name,
+				"mrp": item.mrp,
+				"freebie_article": item.freebie_article,
+				"barcodes": barcode_map.get(item.item_code, []),
+				"variants": variant_map.get(item.item_code),
+				"batches": [get_batch_qty(item_code=item.name, parent_warehouse=parent_warehouse)],
+				"warehouse_batches": [get_batch_qty(item_code=item.name, warehouse=warehouse)],
+			}
+		)
 	return data
 
+
 def validate_warehouse(request_data):
-	warehouse = request_data.get('warehouse')
+	warehouse = request_data.get("warehouse")
 	if not warehouse:
 		frappe.throw(_("Please define warehouse."))
-	if not frappe.db.exists("Warehouse",warehouse):
-		frappe.throw(_('Warehouse {0} not exists.').format(warehouse))
+	if not frappe.db.exists("Warehouse", warehouse):
+		frappe.throw(_("Warehouse {0} not exists.").format(warehouse))
+
 
 def get_bin_qty(item_code=None, warehouse=None, parent_warehouse=None):
 	bin_table = frappe.qb.DocType("Bin")
 	wh = frappe.qb.DocType("Warehouse")
 	return (
 		frappe.qb.from_(bin_table)
-		.left_join(wh).on(wh.name == bin_table.warehouse)
+		.left_join(wh)
+		.on(wh.name == bin_table.warehouse)
 		.select(bin_table.item_code, bin_table.warehouse, wh.warehouse_name, bin_table.actual_qty)
-		.where(Criterion.all([bin_table.actual_qty > 0, *get_stock_filters(bin_table, wh, item_code, warehouse, parent_warehouse)]))
+		.where(
+			Criterion.all(
+				[
+					bin_table.actual_qty > 0,
+					*get_stock_filters(bin_table, wh, item_code, warehouse, parent_warehouse),
+				]
+			)
+		)
 		.run(as_dict=True)
 	)
+
 
 def get_batch_qty(item_code=None, warehouse=None, parent_warehouse=None):
 	"""Returns batch actual qty if warehouse is passed,
@@ -139,19 +155,29 @@ def get_batch_qty(item_code=None, warehouse=None, parent_warehouse=None):
 	conditions = [sle.is_cancelled == 0, batch.expiry_date >= CurDate(), wh.disabled == 0]
 	return (
 		frappe.qb.from_(sle)
-		.left_join(batch).on(batch.name == sle.batch_no)
-		.left_join(wh).on(wh.name == sle.warehouse)
+		.left_join(batch)
+		.on(batch.name == sle.batch_no)
+		.left_join(wh)
+		.on(wh.name == sle.warehouse)
 		.select(
-			sle.item_code, batch.name, sle.warehouse, wh.warehouse_name, Sum(sle.actual_qty).as_("batch_qty"),
-			batch.manufacturing_date, batch.expiry_date, batch.mfg_code, batch.created_through_mobile_app,
+			sle.item_code,
+			batch.name,
+			sle.warehouse,
+			wh.warehouse_name,
+			Sum(sle.actual_qty).as_("batch_qty"),
+			batch.manufacturing_date,
+			batch.expiry_date,
+			batch.mfg_code,
+			batch.created_through_mobile_app,
 		)
-		.where(Criterion.all([*conditions, *get_stock_filters(sle, wh, item_code, warehouse, parent_warehouse)]))
+		.where(
+			Criterion.all([*conditions, *get_stock_filters(sle, wh, item_code, warehouse, parent_warehouse)])
+		)
 		.groupby(sle.batch_no, sle.warehouse)
 		.having(Sum(sle.actual_qty) > 0)
 		.orderby(wh.name)
 		.run(as_dict=True)
 	)
-	 
 
 
 def get_stock_filters(table, wh, item_code=None, warehouse=None, parent_warehouse=None):
@@ -173,7 +199,11 @@ def get_barcode_map(item_codes):
 		return {}
 	barcode_map = {}
 	for row in frappe.get_list(
-		"Item Barcode", filters={"parent": ["in", item_codes]}, fields=["parent", "barcode"], parent_doctype="Item"):
+		"Item Barcode",
+		filters={"parent": ["in", item_codes]},
+		fields=["parent", "barcode"],
+		parent_doctype="Item",
+	):
 		barcode_map.setdefault(row.parent, []).append(row.barcode)
 	return barcode_map
 
@@ -208,8 +238,8 @@ def get_variant_map(barcode_map):
 			continue
 		parents = set().union(*(parents_by_prefix.get(prefix, set()) for prefix in prefixes))
 		variant_map[item_code] = {
-			'pack': {variant_items.get(parent, {}).get("freebie_article") for parent in parents},
-			'mrp': {variant_items.get(parent, {}).get("mrp") for parent in parents},
+			"pack": {variant_items.get(parent, {}).get("freebie_article") for parent in parents},
+			"mrp": {variant_items.get(parent, {}).get("mrp") for parent in parents},
 		}
 	return variant_map
 

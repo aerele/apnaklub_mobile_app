@@ -43,12 +43,24 @@ def get_data(filters):
 
 	return (
 		frappe.qb.from_(po)
-		.join(poi).on(poi.parent == po.name)
-		.left_join(pri).on((pri.purchase_order_item == poi.name) & (pri.docstatus == 1))
+		.join(poi)
+		.on(poi.parent == po.name)
+		.left_join(pri)
+		.on((pri.purchase_order_item == poi.name) & (pri.docstatus == 1))
 		.select(
-			po.name.as_("purchase_order"), po.transaction_date, poi.schedule_date, po.supplier, po.status,
-			poi.item_code, poi.item_name, poi.warehouse, poi.uom, poi.qty.as_("ordered_qty"), poi.received_qty,
-			pending_qty.as_("pending_qty"), receipts.as_("purchase_receipts"),
+			po.name.as_("purchase_order"),
+			po.transaction_date,
+			poi.schedule_date,
+			po.supplier,
+			po.status,
+			poi.item_code,
+			poi.item_name,
+			poi.warehouse,
+			poi.uom,
+			poi.qty.as_("ordered_qty"),
+			poi.received_qty,
+			pending_qty.as_("pending_qty"),
+			receipts.as_("purchase_receipts"),
 		)
 		.where(Criterion.all(get_conditions(filters, po, poi, pending_qty)))
 		.groupby(poi.name)
@@ -59,9 +71,11 @@ def get_data(filters):
 
 
 def get_conditions(filters, po, poi, pending_qty):
-	conditions = [po.docstatus == 1, po.transaction_date[filters.from_date:filters.to_date]]
+	conditions = [po.docstatus == 1, po.transaction_date[filters.from_date : filters.to_date]]
 	# No status chosen means "still open".
-	conditions.append(po.status == filters.status if filters.status else po.status.notin(["Closed", "Completed"]))
+	conditions.append(
+		po.status == filters.status if filters.status else po.status.notin(["Closed", "Completed"])
+	)
 	if filters.supplier:
 		conditions.append(po.supplier == filters.supplier)
 	if filters.warehouse:
@@ -82,8 +96,16 @@ def get_conditions(filters, po, poi, pending_qty):
 def get_leaf_warehouses(warehouse):
 	"""The warehouse itself, or every shelf under it when a group is chosen."""
 	lft, rgt = frappe.db.get_value("Warehouse", warehouse, ["lft", "rgt"])
-	return frappe.get_all("Warehouse", filters={"lft": [">=", lft], "rgt": ["<=", rgt]}, pluck="name") or [warehouse]
+	return frappe.get_all("Warehouse", filters={"lft": [">=", lft], "rgt": ["<=", rgt]}, pluck="name") or [
+		warehouse
+	]
 
 
 def column(fieldname, label, fieldtype, width, options=None):
-	return {"fieldname": fieldname, "label": label, "fieldtype": fieldtype, "width": width, "options": options}
+	return {
+		"fieldname": fieldname,
+		"label": label,
+		"fieldtype": fieldtype,
+		"width": width,
+		"options": options,
+	}

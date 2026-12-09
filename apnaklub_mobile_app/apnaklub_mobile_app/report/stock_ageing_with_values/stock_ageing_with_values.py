@@ -5,10 +5,9 @@
 from operator import itemgetter
 
 import frappe
+from erpnext.stock.doctype.serial_no.serial_no import get_serial_nos
 from frappe import _
 from frappe.utils import cint, date_diff, flt
-
-from erpnext.stock.doctype.serial_no.serial_no import get_serial_nos
 
 Filters = frappe._dict
 
@@ -47,23 +46,29 @@ def format_report_data(filters: Filters, item_details: dict, to_date: str) -> li
 		earliest_age = date_diff(to_date, fifo_queue[0][1])
 		latest_age = date_diff(to_date, fifo_queue[-1][1])
 		range1, range2, range3, above_range3 = get_range_age(filters, fifo_queue, to_date, item_dict)
-		valuation_rate = flt(item_dict.get("total_value")/item_dict.get("total_qty")) if not filters.get("show_warehouse_wise_stock") else details.valuation_rate
+		valuation_rate = (
+			flt(item_dict.get("total_value") / item_dict.get("total_qty"))
+			if not filters.get("show_warehouse_wise_stock")
+			else details.valuation_rate
+		)
 		row = [details.name, details.item_name, details.description, details.item_group, details.brand]
 		if filters.get("show_warehouse_wise_stock"):
 			row.append(details.warehouse)
 		row.extend(
 			[
 				flt(item_dict.get("total_qty"), precision),
-				item_dict.get("total_value") if not filters.get("show_warehouse_wise_stock") else flt(item_dict.get("total_qty"), precision)*valuation_rate,
+				item_dict.get("total_value")
+				if not filters.get("show_warehouse_wise_stock")
+				else flt(item_dict.get("total_qty"), precision) * valuation_rate,
 				average_age,
 				range1,
-				flt(range1)*valuation_rate,
+				flt(range1) * valuation_rate,
 				range2,
-				flt(range2)*valuation_rate,
+				flt(range2) * valuation_rate,
 				range3,
-				flt(range3)*valuation_rate,
+				flt(range3) * valuation_rate,
 				above_range3,
-				flt(above_range3)*valuation_rate,
+				flt(above_range3) * valuation_rate,
 				earliest_age,
 				latest_age,
 				details.stock_uom,
@@ -109,7 +114,6 @@ def get_range_age(filters: Filters, fifo_queue: list, to_date: str, item_dict: d
 			above_range3 = flt(above_range3 + qty, precision)
 
 	return range1, range2, range3, above_range3
-
 
 
 def get_columns(filters: Filters) -> list[dict]:
@@ -200,7 +204,7 @@ def setup_ageing_columns(filters: Filters, range_columns: list):
 		f"0 - {filters['range1']}",
 		f"{cint(filters['range1']) + 1} - {cint(filters['range2'])}",
 		f"{cint(filters['range2']) + 1} - {cint(filters['range3'])}",
-		_("{0} - Above").format(cint(filters["range3"]) + 1)
+		_("{0} - Above").format(cint(filters["range3"]) + 1),
 	]
 	for i, label in enumerate(ranges):
 		fieldname = "range" + str(i + 1)
@@ -210,7 +214,11 @@ def setup_ageing_columns(filters: Filters, range_columns: list):
 
 def add_column(range_columns: list, label: str, fieldname: str, fieldtype: str = "Float", width: int = 140):
 	range_columns.append(dict(label=label, fieldname=fieldname, fieldtype=fieldtype, width=width))
-def add_values_column(range_columns: list, label: str, fieldname: str, fieldtype: str = "Float", width: int = 140):
+
+
+def add_values_column(
+	range_columns: list, label: str, fieldname: str, fieldtype: str = "Float", width: int = 140
+):
 	range_columns.append(dict(label=label, fieldname=fieldname, fieldtype=fieldtype, width=width))
 
 
@@ -229,9 +237,9 @@ class FIFOSlots:
 		Returns dict of the foll.g structure:
 		Key = Item A / (Item A, Warehouse A)
 		Key: {
-				'details' -> Dict: ** item details **,
-				'fifo_queue' -> List: ** list of lists containing entries/slots for existing stock,
-						consumed/updated and maintained via FIFO. **
+		                'details' -> Dict: ** item details **,
+		                'fifo_queue' -> List: ** list of lists containing entries/slots for existing stock,
+		                                consumed/updated and maintained via FIFO. **
 		}
 		"""
 		stock_ledger_entries = self.sle
@@ -389,14 +397,13 @@ class FIFOSlots:
 			item_row["qty_after_transaction"] += flt(row["qty_after_transaction"])
 			item_row["total_qty"] += flt(row["total_qty"])
 			item_row["has_serial_no"] = row["has_serial_no"]
-			item_row["total_value"] += flt(row["total_qty"]*row["details"]["valuation_rate"])
-
+			item_row["total_value"] += flt(row["total_qty"] * row["details"]["valuation_rate"])
 
 		return item_aggregated_data
 
 	def __get_stock_ledger_entries(self) -> list[dict]:
 		sle = frappe.qb.DocType("Stock Ledger Entry")
-		item = self.__get_item_query()  
+		item = self.__get_item_query()
 
 		sle_query = (
 			frappe.qb.from_(sle)

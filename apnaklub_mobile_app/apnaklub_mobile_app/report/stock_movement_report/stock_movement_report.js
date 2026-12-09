@@ -3,7 +3,7 @@
 /* eslint-disable */
 
 frappe.query_reports["Stock Movement Report"] = {
-	"filters": [
+	filters: [
 		{
 			fieldname: "from_date",
 			label: __("From Date"),
@@ -18,15 +18,13 @@ frappe.query_reports["Stock Movement Report"] = {
 			fieldname: "warehouse",
 			label: __("Warehouse"),
 			fieldtype: "Link",
-			options:"Warehouse",
+			options: "Warehouse",
 		},
 		{
 			fieldname: "item_code",
 			label: __("Item"),
 			fieldtype: "Link",
-			options:"Item",
+			options: "Item",
 		},
-
-	]
+	],
 };
-

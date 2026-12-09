@@ -1,12 +1,21 @@
-import frappe
-from frappe import _
-from frappe.utils import flt, get_link_to_form, get_datetime
 from itertools import groupby
-from frappe.model.mapper import map_child_doc
-from erpnext.stock.doctype.pick_list.pick_list import (validate_item_locations, update_packed_item_details, create_dn_wo_so, add_product_bundles_to_delivery_note, update_delivery_note_item, set_delivery_note_missing_values)
+
+import frappe
 from erpnext.selling.doctype.sales_order.sales_order import (
 	make_delivery_note as create_delivery_note_from_sales_order,
 )
+from erpnext.stock.doctype.pick_list.pick_list import (
+	add_product_bundles_to_delivery_note,
+	create_dn_wo_so,
+	set_delivery_note_missing_values,
+	update_delivery_note_item,
+	update_packed_item_details,
+	validate_item_locations,
+)
+from frappe import _
+from frappe.model.mapper import map_child_doc
+from frappe.utils import flt, get_datetime, get_link_to_form
+
 
 def before_save(self, method):
 	item_list = []
@@ -21,18 +30,19 @@ def before_save(self, method):
 	self.total_item_count = len(item_list)
 	self.total_picked_item_count = len(item_pick_list)
 
+
 def validate(self, method):
 	if not self.get("locations"):
 		frappe.throw(_("No items available to pick. Check stock in the selected warehouse."))
 	validate_sales_order(self)
 	update_sales_order_on_validate(self)
-	#set_assign_to(self)
+	# set_assign_to(self)
 	if not self.save_time:
 		self.save_time = get_datetime()
 	if self._action == "submit":
 		remove_unpick_item_rows(self)
 		self.submit_time = get_datetime()
-	
+
 
 def before_submit(self, method):
 	"""Do not submit a Pick List that has rows of a Closed Sales Order: its Delivery Note could not be made.
@@ -54,6 +64,7 @@ def before_submit(self, method):
 		messages = ["<ul>" + "".join(f"<li>{message}</li>" for message in messages) + "</ul>"]
 	frappe.throw(messages[0], title=_("Sales Order Closed"))
 
+
 def get_sales_orders_of_rows(rows):
 	"""The Sales Orders the rows belong to, in row order: from sales_order and from the order line
 	(sales_order_item), so clearing a row's sales_order through the API does not hide its order."""
@@ -70,23 +81,35 @@ def get_sales_orders_of_rows(rows):
 def on_cancel(self, method):
 	update_sales_order_status_on_cancel(self)
 
+
 def on_trash(self, method):
 	update_sales_order_status_on_trash(self)
 
+
 def on_submit(self, method):
-	if frappe.db.get_single_value("Apnaklub Settings",'auto_create_delivery_note_from_pick_list'):
-		if frappe.db.get_value("Customer", self.customer, 'customer_group') == "Individual" and not self.is_internal_customer and self.parent_warehouse != "BEA-S - AK" and self.parent_warehouse != "BCH-S - AK":
-			if frappe.db.get_single_value("Apnaklub Settings",'create_dn_and_si_in_background'):
+	if frappe.db.get_single_value("Apnaklub Settings", "auto_create_delivery_note_from_pick_list"):
+		if (
+			frappe.db.get_value("Customer", self.customer, "customer_group") == "Individual"
+			and not self.is_internal_customer
+			and self.parent_warehouse != "BEA-S - AK"
+			and self.parent_warehouse != "BCH-S - AK"
+		):
+			if frappe.db.get_single_value("Apnaklub Settings", "create_dn_and_si_in_background"):
 				frappe.enqueue(
 					"apnaklub_mobile_app.apnaklub_mobile_app.doc_events.pick_list.enqueue_delivery_note",
-					name=self.name,queue="long",timeout=4000,
-					enqueue_after_commit=True)
+					name=self.name,
+					queue="long",
+					timeout=4000,
+					enqueue_after_commit=True,
+				)
 			else:
 				make_and_submit_delivery_note(self.name)
+
 
 def make_and_submit_delivery_note(name):
 	dn = create_delivery_note(name)
 	dn.submit()
+
 
 def enqueue_delivery_note(name):
 	"""Background job only. Inside the Pick List submit a rollback would undo the
@@ -96,38 +119,55 @@ def enqueue_delivery_note(name):
 	except Exception:
 		frappe.db.rollback()
 		frappe.log_error(
-			title=f"Delivery Note Creation Failed for Pick List {name}",
-			message=frappe.get_traceback()
+			title=f"Delivery Note Creation Failed for Pick List {name}", message=frappe.get_traceback()
 		)
 		frappe.db.set_value("Pick List", name, "delivery_note_status", "Delivery Note Creation Failed")
 
+
 def validate_sales_order(self):
-	exists = frappe.db.exists(self.doctype, {"docstatus":['in',[0,1]],"sales_order": self.locations[0].sales_order, "name": ("!=", self.name)})
-	role_list =  frappe.get_roles(frappe.session.user) 
-	if exists and 'Internal Control' not in role_list:
-		frappe.throw(_("Pick List {0} already exists against sales order {1}").format(get_link_to_form(self.doctype, exists),self.locations[0].sales_order))
+	exists = frappe.db.exists(
+		self.doctype,
+		{
+			"docstatus": ["in", [0, 1]],
+			"sales_order": self.locations[0].sales_order,
+			"name": ("!=", self.name),
+		},
+	)
+	role_list = frappe.get_roles(frappe.session.user)
+	if exists and "Internal Control" not in role_list:
+		frappe.throw(
+			_("Pick List {0} already exists against sales order {1}").format(
+				get_link_to_form(self.doctype, exists), self.locations[0].sales_order
+			)
+		)
+
 
 def update_sales_order_on_validate(self):
 	if self.locations[0].sales_order:
-		frappe.db.set_value("Sales Order", self.locations[0].sales_order, 'pick_list_status', 'Pick List Created')
+		frappe.db.set_value(
+			"Sales Order", self.locations[0].sales_order, "pick_list_status", "Pick List Created"
+		)
 		if self._action == "submit":
-			frappe.db.set_value("Sales Order", self.locations[0].sales_order, 'pick_list_status', 'Pick List Submitted')
+			frappe.db.set_value(
+				"Sales Order", self.locations[0].sales_order, "pick_list_status", "Pick List Submitted"
+			)
+
 
 def update_sales_order_status_on_cancel(self):
 	if self.locations[0].sales_order:
-		frappe.db.set_value("Sales Order", self.locations[0].sales_order, 'pick_list_status', 'Pick List Cancelled')
+		frappe.db.set_value(
+			"Sales Order", self.locations[0].sales_order, "pick_list_status", "Pick List Cancelled"
+		)
+
 
 def update_sales_order_status_on_trash(self):
 	if self.locations[0].sales_order:
-		frappe.db.set_value("Sales Order", self.locations[0].sales_order, 'pick_list_status', '')
+		frappe.db.set_value("Sales Order", self.locations[0].sales_order, "pick_list_status", "")
+
 
 def remove_unpick_item_rows(self):
-	to_remove = [
-			d
-			for d in self.get("locations")
-			if not d.picked_qty
-	]
-	
+	to_remove = [d for d in self.get("locations") if not d.picked_qty]
+
 	for d in to_remove:
 		self.remove(d)
 
@@ -161,7 +201,6 @@ def create_delivery_note(source_name, target_doc=None):
 	return delivery_note
 
 
-
 def create_dn_with_so(sales_dict, pick_list):
 	delivery_note = None
 
@@ -172,8 +211,7 @@ def create_dn_with_so(sales_dict, pick_list):
 			"name": "so_detail",
 			"parent": "against_sales_order",
 		},
-		"condition": lambda doc: abs(doc.delivered_qty) < abs(doc.qty)
-		and doc.delivered_by_supplier != 1,
+		"condition": lambda doc: abs(doc.delivered_qty) < abs(doc.qty) and doc.delivered_by_supplier != 1,
 	}
 
 	for customer in sales_dict:
@@ -191,6 +229,7 @@ def create_dn_with_so(sales_dict, pick_list):
 			delivery_note.save()
 
 	return delivery_note
+
 
 def map_pl_locations(pick_list, item_mapper, delivery_note, sales_order=None):
 	# Same answer for every row of this sales order, so ask once.
@@ -215,8 +254,8 @@ def map_pl_locations(pick_list, item_mapper, delivery_note, sales_order=None):
 			dn_item.qty = flt(location.picked_qty) / (flt(location.conversion_factor) or 1)
 			dn_item.batch_no = location.batch_no
 			dn_item.serial_no = location.serial_no
-			if is_internal_customer: # custom change
-				#dn_item.warehouse = pick_list.parent_warehouse
+			if is_internal_customer:  # custom change
+				# dn_item.warehouse = pick_list.parent_warehouse
 				dn_item.target_warehouse = pick_list.intransit_warehouse
 
 			update_delivery_note_item(source_doc, dn_item, delivery_note)
@@ -225,12 +264,13 @@ def map_pl_locations(pick_list, item_mapper, delivery_note, sales_order=None):
 	set_delivery_note_missing_values(delivery_note)
 
 	delivery_note.set_target_warehouse = pick_list.intransit_warehouse
-	#delivery_note.actual_target_warehouse = pick_list.set_target_warehouse
+	# delivery_note.actual_target_warehouse = pick_list.set_target_warehouse
 	delivery_note.parent_warehouse = pick_list.parent_warehouse
 	delivery_note.pick_list = pick_list.name
 	delivery_note.customer_order_ids = pick_list.customer_order_ids
 	delivery_note.company = pick_list.company
 	delivery_note.customer = frappe.get_value("Sales Order", sales_order, "customer")
+
 
 # def set_assign_to(self):
 # 	data = frappe.db.get_value(

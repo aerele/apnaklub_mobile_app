@@ -20,7 +20,9 @@ class TestRemainingItems(FrappeTestCase):
 		cls.company = frappe.db.get_value("Company", {}, "name")
 		cls.warehouse = frappe.db.get_value("Warehouse", {"company": cls.company, "is_group": 0}, "name")
 		if not frappe.db.exists("Supplier", SUPPLIER):
-			frappe.get_doc({"doctype": "Supplier", "supplier_name": SUPPLIER, "supplier_group": "All Supplier Groups"}).insert()
+			frappe.get_doc(
+				{"doctype": "Supplier", "supplier_name": SUPPLIER, "supplier_group": "All Supplier Groups"}
+			).insert()
 		for i in range(15):
 			make_item(f"{ITEM_PREFIX}{i:02d}", [f"9900000000{i:03d}", f"9900000000{i:03d}X"])
 
@@ -33,10 +35,10 @@ class TestRemainingItems(FrappeTestCase):
 
 	def test_barcodes_fetched_once_whatever_the_number_of_lines(self):
 		small, large = self.make_po(3), self.make_po(15)
-		self.remaining_items(small)                     # warm-up
+		self.remaining_items(small)  # warm-up
 
 		with record_queries() as small_queries:
-			small_rows = self.remaining_items(small)
+			small_rows = self.remaining_items(small)  # noqa: F841
 		with record_queries() as large_queries:
 			large_rows = self.remaining_items(large)
 
@@ -49,13 +51,25 @@ class TestRemainingItems(FrappeTestCase):
 
 	def make_po(self, lines):
 		po = frappe.new_doc("Purchase Order")
-		po.update(dict(company=self.company, supplier=SUPPLIER, transaction_date=nowdate(), schedule_date=add_days(nowdate(), 5)))
+		po.update(
+			dict(
+				company=self.company,
+				supplier=SUPPLIER,
+				transaction_date=nowdate(),
+				schedule_date=add_days(nowdate(), 5),
+			)
+		)
 		for i in range(lines):
-			po.append("items", {"item_code": f"{ITEM_PREFIX}{i:02d}", "qty": 1, "rate": 1, "warehouse": self.warehouse})
+			po.append(
+				"items",
+				{"item_code": f"{ITEM_PREFIX}{i:02d}", "qty": 1, "rate": 1, "warehouse": self.warehouse},
+			)
 		return po.insert().name
 
 	def remaining_items(self, purchase_order):
-		frappe.local.request = SimpleNamespace(data=json.dumps({"purchase_order": purchase_order}).encode(), headers={})
+		frappe.local.request = SimpleNamespace(
+			data=json.dumps({"purchase_order": purchase_order}).encode(), headers={}
+		)
 		return get_remaining_purchase_order_items()
 
 
@@ -66,10 +80,17 @@ def barcode_queries(queries):
 def make_item(code, barcodes):
 	if frappe.db.exists("Item", code):
 		return
-	item = frappe.get_doc({
-		"doctype": "Item", "item_code": code, "item_name": code, "item_group": "All Item Groups",
-		"stock_uom": "Nos", "is_stock_item": 1, "is_sales_item": 0,  # purchase-only test item: india_compliance requires an HSN code only on sales items
-	})
+	item = frappe.get_doc(
+		{
+			"doctype": "Item",
+			"item_code": code,
+			"item_name": code,
+			"item_group": "All Item Groups",
+			"stock_uom": "Nos",
+			"is_stock_item": 1,
+			"is_sales_item": 0,  # purchase-only test item: india_compliance requires an HSN code only on sales items
+		}
+	)
 	for barcode in barcodes:
 		item.append("barcodes", {"barcode": barcode})
 	item.insert()

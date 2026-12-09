@@ -74,7 +74,10 @@ class TestPOBudget(FrappeTestCase):
 		"""Budget Utilized gains a row per PO; the save-time checks must not load it."""
 		budgeting = frappe.get_doc("PO Budgeting", self.department)
 		for i in range(300):
-			budgeting.append("budget_utilized", {"po_reference_number": f"OLD-PO-{i}", "date": nowdate(), "utilized_amount": 1})
+			budgeting.append(
+				"budget_utilized",
+				{"po_reference_number": f"OLD-PO-{i}", "date": nowdate(), "utilized_amount": 1},
+			)
 		budgeting.flags.ignore_links = True
 		budgeting.save()
 
@@ -88,11 +91,26 @@ class TestPOBudget(FrappeTestCase):
 
 	def make_po(self, rate):
 		po = frappe.new_doc("Purchase Order")
-		po.update(dict(
-			company=self.company, supplier=SUPPLIER, transaction_date=nowdate(), schedule_date=nowdate(),
-			custom_department=self.department, workflow_state="Approved",
-		))
-		po.append("items", {"item_code": ITEM, "qty": 1, "rate": rate, "warehouse": self.warehouse, "schedule_date": nowdate()})
+		po.update(
+			dict(
+				company=self.company,
+				supplier=SUPPLIER,
+				transaction_date=nowdate(),
+				schedule_date=nowdate(),
+				custom_department=self.department,
+				workflow_state="Approved",
+			)
+		)
+		po.append(
+			"items",
+			{
+				"item_code": ITEM,
+				"qty": 1,
+				"rate": rate,
+				"warehouse": self.warehouse,
+				"schedule_date": nowdate(),
+			},
+		)
 		return po
 
 	def make_approved_po(self, rate):
@@ -108,7 +126,9 @@ class TestPOBudget(FrappeTestCase):
 
 	def utilized_rows(self, po_name):
 		return frappe.get_all(
-			"Budget Utilized", filters={"parent": self.department, "po_reference_number": po_name}, pluck="utilized_amount"
+			"Budget Utilized",
+			filters={"parent": self.department, "po_reference_number": po_name},
+			pluck="utilized_amount",
 		)
 
 
@@ -146,11 +166,17 @@ def ensure_production_only_fields():
 			dict(fieldname="total_qty_count", label="Total Qty Count", fieldtype="Float"),
 			dict(fieldname="total_received_count", label="Total Received Count", fieldtype="Float"),
 			dict(fieldname="pr_submitted_count", label="PR Submitted Count", fieldtype="Float"),
-			dict(fieldname="workflow_state", label="Workflow State", fieldtype="Link", options="Workflow State"),
+			dict(
+				fieldname="workflow_state", label="Workflow State", fieldtype="Link", options="Workflow State"
+			),
 		],
-		"Purchase Order Item": [dict(fieldname="received_qty_saved", label="Received Qty Saved", fieldtype="Float")],
+		"Purchase Order Item": [
+			dict(fieldname="received_qty_saved", label="Received Qty Saved", fieldtype="Float")
+		],
 	}
-	missing = {dt: [f for f in fs if not frappe.get_meta(dt).has_field(f["fieldname"])] for dt, fs in fields.items()}
+	missing = {
+		dt: [f for f in fs if not frappe.get_meta(dt).has_field(f["fieldname"])] for dt, fs in fields.items()
+	}
 	if any(missing.values()):
 		create_custom_fields(missing)
 	if not frappe.db.exists("Workflow State", "Approved"):
@@ -168,15 +194,24 @@ def make_department(company):
 
 def make_supplier():
 	if not frappe.db.exists("Supplier", SUPPLIER):
-		frappe.get_doc({"doctype": "Supplier", "supplier_name": SUPPLIER, "supplier_group": "All Supplier Groups"}).insert()
+		frappe.get_doc(
+			{"doctype": "Supplier", "supplier_name": SUPPLIER, "supplier_group": "All Supplier Groups"}
+		).insert()
 
 
 def make_item():
 	if not frappe.db.exists("Item", ITEM):
-		frappe.get_doc({
-			"doctype": "Item", "item_code": ITEM, "item_name": ITEM, "item_group": "All Item Groups",
-			"stock_uom": "Nos", "is_stock_item": 1, "is_sales_item": 0,  # purchase-only test item: india_compliance requires an HSN code only on sales items
-		}).insert()
+		frappe.get_doc(
+			{
+				"doctype": "Item",
+				"item_code": ITEM,
+				"item_name": ITEM,
+				"item_group": "All Item Groups",
+				"stock_uom": "Nos",
+				"is_stock_item": 1,
+				"is_sales_item": 0,  # purchase-only test item: india_compliance requires an HSN code only on sales items
+			}
+		).insert()
 
 
 def make_po_budgeting(department):
@@ -186,8 +221,15 @@ def make_po_budgeting(department):
 	budgeting = frappe.new_doc("PO Budgeting")
 	budgeting.update(dict(department=department, custom_fiscal_year=fiscal_year))
 	for start, end in update_po_budget(fiscal_year):
-		budgeting.append("po_budget", {
-			"department": department, "start_date": start, "end_date": end,
-			"budget": MONTHLY_BUDGET, "remaining_budget": MONTHLY_BUDGET, "utilized_amount": 0,
-		})
+		budgeting.append(
+			"po_budget",
+			{
+				"department": department,
+				"start_date": start,
+				"end_date": end,
+				"budget": MONTHLY_BUDGET,
+				"remaining_budget": MONTHLY_BUDGET,
+				"utilized_amount": 0,
+			},
+		)
 	budgeting.insert()

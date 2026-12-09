@@ -35,4 +35,7 @@ def get_item_values(item_codes, fields):
 	item_codes = list(set(item_codes))
 	if not item_codes:
 		return {}
-	return {row.name: row for row in frappe.get_all("Item", filters={"name": ["in", item_codes]}, fields=["name", *fields])}
+	return {
+		row.name: row
+		for row in frappe.get_all("Item", filters={"name": ["in", item_codes]}, fields=["name", *fields])
+	}

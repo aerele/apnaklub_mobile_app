@@ -3,10 +3,6 @@
 
 
 import frappe
-from frappe import _
-from frappe.query_builder.functions import CombineDatetime
-from frappe.utils import cint, flt
-
 from erpnext.stock.doctype.inventory_dimension.inventory_dimension import get_inventory_dimensions
 from erpnext.stock.doctype.serial_no.serial_no import get_serial_nos
 from erpnext.stock.doctype.stock_reconciliation.stock_reconciliation import get_stock_balance_for
@@ -15,6 +11,9 @@ from erpnext.stock.utils import (
 	is_reposting_item_valuation_in_progress,
 	update_included_uom_in_report,
 )
+from frappe import _
+from frappe.query_builder.functions import CombineDatetime
+from frappe.utils import cint, flt
 
 
 def execute(filters=None):
@@ -58,7 +57,7 @@ def execute(filters=None):
 
 		sle.update({"in_qty": max(sle.actual_qty, 0), "out_qty": min(sle.actual_qty, 0)})
 		updated_qty += sle.in_qty + sle.out_qty
-		sle.update({"warehouse_qty": updated_qty, "qty_change":sle.in_qty + sle.out_qty})
+		sle.update({"warehouse_qty": updated_qty, "qty_change": sle.in_qty + sle.out_qty})
 		updated_qty = sle.warehouse_qty
 		if sle.serial_no:
 			update_available_serial_nos(available_serial_nos, sle)
@@ -179,7 +178,6 @@ def get_columns(filters):
 				"width": 100,
 				"convertible": "qty",
 			},
-			
 			# {
 			# 	"label": _("Item Group"),
 			# 	"fieldname": "item_group",
@@ -252,7 +250,6 @@ def get_columns(filters):
 				"options": "voucher_type",
 				"width": 100,
 			},
-			
 			# {
 			# 	"label": _("Serial No"),
 			# 	"fieldname": "serial_no",
@@ -397,15 +394,18 @@ def get_child_warehouse(warehouse):
 			select name from `tabWarehouse`
 			where lft >=%s and rgt<=%s and is_group = 0 and disabled = 0
 		""",
-		(lft, rgt),as_dict=True
+		(lft, rgt),
+		as_dict=True,
 	)
 	child_warehouse_list = [i.name for i in child_warehouse_list]
 	return tuple(child_warehouse_list)
-		
+
+
 def get_opening_balance(filters, columns, sl_entries):
 	if not (filters.item_code and filters.warehouse and filters.from_date):
 		return
 	from erpnext.stock.stock_ledger import get_previous_sle
+
 	child = get_child_warehouse(filters.warehouse)
 	opening_qty = 0
 	for i in child:
@@ -418,7 +418,9 @@ def get_opening_balance(filters, columns, sl_entries):
 				"posting_time": "00:00:00",
 			}
 		)
-		opening_qty += last_entry.get("qty_after_transaction") if last_entry.get("qty_after_transaction") else 0
+		opening_qty += (
+			last_entry.get("qty_after_transaction") if last_entry.get("qty_after_transaction") else 0
+		)
 
 	# check if any SLEs are actually Opening Stock Reconciliation
 	for sle in list(sl_entries):

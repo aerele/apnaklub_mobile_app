@@ -22,7 +22,7 @@ class TestScanLookups(FrappeTestCase):
 			make_item(f"SCAN-TEST-{i}", f"{PREFIX}{chr(65 + i)}", mrp=10 + i, pack=f"{i + 1} pc")
 
 	def test_item_fields_read_once_for_any_number_of_matches(self):
-		self.scan(f"{PREFIX}A")                                   # warm-up
+		self.scan(f"{PREFIX}A")  # warm-up
 
 		with record_queries() as one:
 			one_match = self.scan(f"{PREFIX}A")
@@ -37,7 +37,9 @@ class TestScanLookups(FrappeTestCase):
 
 	def scan(self, barcode):
 		frappe.local.request = SimpleNamespace(
-			data=json.dumps({"barcode": barcode, "parent_warehouse": self.parent_warehouse}).encode(), headers={})
+			data=json.dumps({"barcode": barcode, "parent_warehouse": self.parent_warehouse}).encode(),
+			headers={},
+		)
 		return get_item_detail()
 
 
@@ -57,10 +59,14 @@ def ensure_production_only_fields():
 		],
 		"Batch": [
 			dict(fieldname="mfg_code", label="Mfg Code", fieldtype="Data"),
-			dict(fieldname="created_through_mobile_app", label="Created Through Mobile App", fieldtype="Check"),
+			dict(
+				fieldname="created_through_mobile_app", label="Created Through Mobile App", fieldtype="Check"
+			),
 		],
 	}
-	missing = {dt: [f for f in fs if not frappe.get_meta(dt).has_field(f["fieldname"])] for dt, fs in fields.items()}
+	missing = {
+		dt: [f for f in fs if not frappe.get_meta(dt).has_field(f["fieldname"])] for dt, fs in fields.items()
+	}
 	if any(missing.values()):
 		create_custom_fields(missing)
 
@@ -68,9 +74,18 @@ def ensure_production_only_fields():
 def make_item(code, barcode, mrp, pack):
 	if frappe.db.exists("Item", code):
 		return
-	item = frappe.get_doc({
-		"doctype": "Item", "item_code": code, "item_name": code, "item_group": "All Item Groups",
-		"stock_uom": "Nos", "is_stock_item": 1, "mrp": mrp, "freebie_article": pack, "is_sales_item": 0,  # purchase-only test item: india_compliance requires an HSN code only on sales items
-	})
+	item = frappe.get_doc(
+		{
+			"doctype": "Item",
+			"item_code": code,
+			"item_name": code,
+			"item_group": "All Item Groups",
+			"stock_uom": "Nos",
+			"is_stock_item": 1,
+			"mrp": mrp,
+			"freebie_article": pack,
+			"is_sales_item": 0,  # purchase-only test item: india_compliance requires an HSN code only on sales items
+		}
+	)
 	item.append("barcodes", {"barcode": barcode})
 	item.insert()
