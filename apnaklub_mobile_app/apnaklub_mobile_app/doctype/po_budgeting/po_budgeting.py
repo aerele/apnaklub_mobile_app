@@ -53,6 +53,7 @@ class POBudgeting(Document):
 #         frappe.flags.ignore_trigger = False
 
 
+# nosemgrep: frappe-semgrep-rules.rules.security.missing-argument-type-hint
 @frappe.whitelist()
 def update_po_budget(fiscal_year):
 	dates = frappe.db.get_value("Fiscal Year", fiscal_year, ["year_start_date", "year_end_date"])

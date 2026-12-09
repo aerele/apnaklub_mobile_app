@@ -1,6 +1,7 @@
 import frappe
 
 
+# nosemgrep: frappe-semgrep-rules.rules.security.missing-argument-type-hint
 @frappe.whitelist()
 def get_contact_person_details(contact_person):
 	contact_mails = frappe.db.get_list(

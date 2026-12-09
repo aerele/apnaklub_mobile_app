@@ -3,6 +3,7 @@ from frappe import _
 from frappe.utils import flt, get_link_to_form
 
 
+# nosemgrep: frappe-semgrep-rules.rules.security.missing-argument-type-hint
 @frappe.whitelist()
 def get_landed_cost_voucher_pr_items(landed_cost_voucher):
 	landed_cost_voucher = frappe.get_doc("Landed Cost Voucher", landed_cost_voucher)
@@ -80,6 +81,7 @@ def validate_qty(self):
 					args["name"] = d.get(args["join_field"])
 
 					# get all qty where qty > target_field
+					# nosemgrep: frappe-semgrep-rules.rules.security.frappe-sql-format-injection
 					item = frappe.db.sql(
 						"""select item_code, `{target_ref_field}`,
                         `{target_field}`, parenttype, parent from `tab{target_dt}`

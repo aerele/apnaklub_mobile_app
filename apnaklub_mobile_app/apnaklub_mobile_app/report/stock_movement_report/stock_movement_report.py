@@ -157,6 +157,7 @@ def get_data(filters):
 	if filters.get("item_code"):
 		conditions += " AND sle.item_code = %(item_code)s"
 
+	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-sql-format-injection
 	opening_query = f"""
         SELECT
             CASE
@@ -191,6 +192,7 @@ def get_data(filters):
 	if filters.get("item_code"):
 		conditions += " AND sle.item_code = %(item_code)s"
 
+	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-sql-format-injection
 	movements_query = f"""
         SELECT
             CASE

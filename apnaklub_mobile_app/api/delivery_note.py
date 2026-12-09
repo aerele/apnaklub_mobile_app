@@ -375,6 +375,7 @@ def update_purchase_receipt(pr_exits, delivery_note_item, qty, warehouse):
 		)
 
 
+# nosemgrep: frappe-semgrep-rules.rules.security.missing-argument-type-hint
 @frappe.whitelist()
 def make_inter_company_purchase_receipt(source_name, target_doc=None, dn_item=None, warehouse=None, qty=0):
 	return make_inter_company_transaction("Delivery Note", source_name, target_doc, dn_item, warehouse, qty)

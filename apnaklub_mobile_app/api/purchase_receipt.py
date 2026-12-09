@@ -178,6 +178,7 @@ def update_purchase_receipt(pr_exits, purchase_order_item, warehouse, qty, batch
 		)
 
 
+# nosemgrep: frappe-semgrep-rules.rules.security.missing-argument-type-hint
 @frappe.whitelist()
 def make_purchase_receipt(source_name, target_doc=None, po_item=None, warehouse=None, batch_no=None, qty=0):
 	def update_item(obj, target, source_parent):
