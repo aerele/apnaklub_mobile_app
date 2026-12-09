@@ -13,10 +13,10 @@ doctype_js = {
 	"Sales Order": "public/js/doctype_js/sales_order.js",
 	"Purchase Receipt": "public/js/doctype_js/purchase_receipt.js",
 	"Purchase Order": "apnaklub_mobile_app/customizations/purchase_order/purchase_order.js",
- 	"Department": "apnaklub_mobile_app/customizations/department/department.js",
-    "Purchase Invoice": "apnaklub_mobile_app/customizations/purchase_invoice/purchase_invoice.js",
-    "Payment Entry": "apnaklub_mobile_app/customizations/payment_entry/payment_entry.js",
-    "Delivery Note": "public/js/doctype_js/delivery_note.js",
+	"Department": "apnaklub_mobile_app/customizations/department/department.js",
+	"Purchase Invoice": "apnaklub_mobile_app/customizations/purchase_invoice/purchase_invoice.js",
+	"Payment Entry": "apnaklub_mobile_app/customizations/payment_entry/payment_entry.js",
+	"Delivery Note": "public/js/doctype_js/delivery_note.js",
 	"Bin": "apnaklub_mobile_app/customizations/bin/bin.js",
 }
 
@@ -28,14 +28,14 @@ doc_events = {
 		"on_submit": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order.on_submit",
 		"on_update_after_submit": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order.on_update_after_submit",
 		"on_update": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order.on_update",
-		"on_cancel": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order.on_cancel"
+		"on_cancel": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order.on_cancel",
 	},
 	"Purchase Receipt": {
 		"validate": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_receipt.validate",
 		"on_update": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_receipt.on_update",
 		"after_delete": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_receipt.after_delete",
 		"on_submit": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_receipt.on_submit",
-		"on_cancel": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_receipt.on_cancel"
+		"on_cancel": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_receipt.on_cancel",
 	},
 	"Pick List": {
 		"validate": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.pick_list.validate",
@@ -52,28 +52,28 @@ doc_events = {
 		"on_trash": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.delivery_note.on_trash",
 		"on_submit": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.delivery_note.on_submit",
 		"on_update": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.delivery_note.on_update",
-		"on_update_after_submit": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.delivery_note.on_update_after_submit"
+		"on_update_after_submit": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.delivery_note.on_update_after_submit",
 	},
-	"Sales Invoice":{
+	"Sales Invoice": {
 		"validate": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.sales_invoice.validate",
 	},
-	"Stock Entry":{
+	"Stock Entry": {
 		"validate": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.stock_entry.validate",
 	},
-  "ToDo":{
-    "after_insert": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.todo.after_insert",
+	"ToDo": {
+		"after_insert": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.todo.after_insert",
 	},
-	"Warehouse":{
+	"Warehouse": {
 		"before_save": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.warehouse.before_save",
 	},
-    "Accounts Settings":{
-        "validate":"apnaklub_mobile_app.apnaklub_mobile_app.customizations.accounts_settings.accounts_settings.validate"
-	}
+	"Accounts Settings": {
+		"validate": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.accounts_settings.accounts_settings.validate"
+	},
 }
 
 override_whitelisted_methods = {
 	"erpnext.stock.doctype.pick_list.pick_list.create_delivery_note": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.pick_list.create_delivery_note",
-	"erpnext.buying.doctype.purchase_order.purchase_order.update_status": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order.my_update_status"
+	"erpnext.buying.doctype.purchase_order.purchase_order.update_status": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order.my_update_status",
 }
 fixtures = [
 	{"dt": "Client Script"},
@@ -81,9 +81,7 @@ fixtures = [
 ]
 
 scheduler_events = {
-		'hourly': [
-				'apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order.auto_close_po'
-		]
+	"hourly": ["apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order.auto_close_po"]
 }
 
 # Includes in <head>
@@ -121,7 +119,7 @@ scheduler_events = {
 
 # website user home page (by Role)
 # role_home_page = {
-#	"Role": "home_page"
+# "Role": "home_page"
 # }
 
 # Generators
@@ -135,8 +133,8 @@ scheduler_events = {
 
 # add methods and filters to jinja environment
 # jinja = {
-#	"methods": "apnaklub_mobile_app.utils.jinja_methods",
-#	"filters": "apnaklub_mobile_app.utils.jinja_filters"
+# "methods": "apnaklub_mobile_app.utils.jinja_methods",
+# "filters": "apnaklub_mobile_app.utils.jinja_filters"
 # }
 
 # Installation
@@ -162,11 +160,11 @@ scheduler_events = {
 # Permissions evaluated in scripted ways
 
 # permission_query_conditions = {
-#	"Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
+# "Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
 # }
 #
 # has_permission = {
-#	"Event": "frappe.desk.doctype.event.event.has_permission",
+# "Event": "frappe.desk.doctype.event.event.has_permission",
 # }
 
 # DocType Class
@@ -174,11 +172,15 @@ scheduler_events = {
 # Override standard doctype classes
 
 override_doctype_class = {
-#	"ToDo": "custom_app.overrides.CustomToDo"
+	# "ToDo": "custom_app.overrides.CustomToDo"
 }
 
 from erpnext.controllers.status_updater import StatusUpdater
-from apnaklub_mobile_app.apnaklub_mobile_app.customizations.purchase_invoice.purchase_invoice import validate_qty	
+
+from apnaklub_mobile_app.apnaklub_mobile_app.customizations.purchase_invoice.purchase_invoice import (
+	validate_qty,
+)
+
 StatusUpdater.validate_qty = validate_qty
 
 # Document Events
@@ -186,51 +188,51 @@ StatusUpdater.validate_qty = validate_qty
 # Hook on document methods and events
 
 # doc_events = {
-#	"*": {
-#		"on_update": "method",
-#		"on_cancel": "method",
-#		"on_trash": "method"
-#	}
+# "*": {
+# "on_update": "method",
+# "on_cancel": "method",
+# "on_trash": "method"
+# }
 # }
 
 # Scheduled Tasks
 # ---------------
 
 # scheduler_events = {
-#	"all": [
-#		"apnaklub_mobile_app.tasks.all"
-#	],
-#	"daily": [
-#		"apnaklub_mobile_app.tasks.daily"
-#	],
-#	"hourly": [
-#		"apnaklub_mobile_app.tasks.hourly"
-#	],
-#	"weekly": [
-#		"apnaklub_mobile_app.tasks.weekly"
-#	],
-#	"monthly": [
-#		"apnaklub_mobile_app.tasks.monthly"
-#	],
+# "all": [
+# "apnaklub_mobile_app.tasks.all"
+# ],
+# "daily": [
+# "apnaklub_mobile_app.tasks.daily"
+# ],
+# "hourly": [
+# "apnaklub_mobile_app.tasks.hourly"
+# ],
+# "weekly": [
+# "apnaklub_mobile_app.tasks.weekly"
+# ],
+# "monthly": [
+# "apnaklub_mobile_app.tasks.monthly"
+# ],
 # }
 
 # Testing
 # -------
 
-# before_tests = "apnaklub_mobile_app.install.before_tests"
+before_tests = "apnaklub_mobile_app.tests.before_tests.before_tests"
 
 # Overriding Methods
 # ------------------------------
 #
 # override_whitelisted_methods = {
-#	"frappe.desk.doctype.event.event.get_events": "apnaklub_mobile_app.event.get_events"
+# "frappe.desk.doctype.event.event.get_events": "apnaklub_mobile_app.event.get_events"
 # }
 #
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
 # along with any modifications made in other Frappe apps
 # override_doctype_dashboards = {
-#	"Task": "apnaklub_mobile_app.task.get_dashboard_data"
+# "Task": "apnaklub_mobile_app.task.get_dashboard_data"
 # }
 
 # exempt linked doctypes from being automatically cancelled
@@ -242,29 +244,29 @@ StatusUpdater.validate_qty = validate_qty
 # --------------------
 
 # user_data_fields = [
-#	{
-#		"doctype": "{doctype_1}",
-#		"filter_by": "{filter_by}",
-#		"redact_fields": ["{field_1}", "{field_2}"],
-#		"partial": 1,
-#	},
-#	{
-#		"doctype": "{doctype_2}",
-#		"filter_by": "{filter_by}",
-#		"partial": 1,
-#	},
-#	{
-#		"doctype": "{doctype_3}",
-#		"strict": False,
-#	},
-#	{
-#		"doctype": "{doctype_4}"
-#	}
+# {
+# "doctype": "{doctype_1}",
+# "filter_by": "{filter_by}",
+# "redact_fields": ["{field_1}", "{field_2}"],
+# "partial": 1,
+# },
+# {
+# "doctype": "{doctype_2}",
+# "filter_by": "{filter_by}",
+# "partial": 1,
+# },
+# {
+# "doctype": "{doctype_3}",
+# "strict": False,
+# },
+# {
+# "doctype": "{doctype_4}"
+# }
 # ]
 
 # Authentication and authorization
 # --------------------------------
 
 # auth_hooks = [
-#	"apnaklub_mobile_app.auth.validate"
+# "apnaklub_mobile_app.auth.validate"
 # ]
