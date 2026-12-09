@@ -9,7 +9,9 @@
   "auto_create_delivery_note_from_pick_list",
   "auto_create_sales_invoice_from_delivery_note",
   "create_dn_and_si_in_background",
-  "warehouse_email"
+  "warehouse_email",
+  "receivable_closing_section",
+  "use_receivable_closing_in_ar_report"
  ],
  "fields": [
   {
@@ -34,12 +36,23 @@
    "fieldname": "warehouse_email",
    "fieldtype": "Data",
    "label": "Warehouse Email"
+  },
+  {
+   "fieldname": "receivable_closing_section",
+   "fieldtype": "Section Break",
+   "label": "Receivable Closing"
+  },
+  {
+   "default": "0",
+   "fieldname": "use_receivable_closing_in_ar_report",
+   "fieldtype": "Check",
+   "label": "Use Receivable Closing in AR Report"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2024-02-02 14:01:15.432075",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Apnaklub Mobile App",
  "name": "Apnaklub Settings",
