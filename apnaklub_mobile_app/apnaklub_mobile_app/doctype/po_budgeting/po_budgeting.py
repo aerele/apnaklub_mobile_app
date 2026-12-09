@@ -1,15 +1,18 @@
 # Copyright (c) 2024, Nirali Satapara and contributors
 # For license information, please see license.txt
 
-import frappe
-from frappe.model.document import Document
-from dateutil.relativedelta import relativedelta
 from datetime import timedelta
 
+import frappe
+from dateutil.relativedelta import relativedelta
+from frappe.model.document import Document
+
+
 class POBudgeting(Document):
-    def on_update(self, method=None):
-        return
-        # sync_with_purchase_order_budgeting(self, method)
+	def on_update(self, method=None):
+		return
+		# sync_with_purchase_order_budgeting(self, method)
+
 
 # def sync_with_purchase_order_budgeting(self, method):
 #     frappe.flags.ignore_trigger = True
@@ -52,18 +55,18 @@ class POBudgeting(Document):
 
 @frappe.whitelist()
 def update_po_budget(fiscal_year):
-    dates = frappe.db.get_value("Fiscal Year", fiscal_year, ["year_start_date", "year_end_date"])
-    if not dates:
-        frappe.throw(frappe._("Fiscal Year {0} not found").format(fiscal_year), frappe.DoesNotExistError)
-    start_date, end_date = dates
-    monthly_dates = []
-    current_date = start_date
+	dates = frappe.db.get_value("Fiscal Year", fiscal_year, ["year_start_date", "year_end_date"])
+	if not dates:
+		frappe.throw(frappe._("Fiscal Year {0} not found").format(fiscal_year), frappe.DoesNotExistError)
+	start_date, end_date = dates
+	monthly_dates = []
+	current_date = start_date
 
-    while current_date <= end_date:
-        month_start_date = current_date
-        next_month_start = current_date + relativedelta(months=1)
-        month_end_date = next_month_start - timedelta(days=1)       
-        monthly_dates.append((month_start_date, month_end_date))        
-        current_date = next_month_start
+	while current_date <= end_date:
+		month_start_date = current_date
+		next_month_start = current_date + relativedelta(months=1)
+		month_end_date = next_month_start - timedelta(days=1)
+		monthly_dates.append((month_start_date, month_end_date))
+		current_date = next_month_start
 
-    return monthly_dates
+	return monthly_dates

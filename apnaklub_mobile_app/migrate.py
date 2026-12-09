@@ -6,6 +6,7 @@ import frappe
 from frappe.database.schema import DbColumn
 from frappe.utils import cstr, flt
 
+
 def after_migrate():
 	with fixed_decimal_default_check():
 		create_custom_fields()
@@ -45,7 +46,7 @@ def load_custom_fields():
 	custom_fields = {}
 	path = os.path.join(os.path.dirname(__file__), "apnaklub_mobile_app/custom_fields")
 	for file in os.listdir(path):
-		with open(os.path.join(path, file), "r") as f:
+		with open(os.path.join(path, file)) as f:
 			custom_fields.update(json.load(f))
 	return custom_fields
 
@@ -73,7 +74,7 @@ def create_property_setter():
 	doctypes_to_sync = set()
 	path = os.path.join(os.path.dirname(__file__), "apnaklub_mobile_app/property_setters")
 	for file in os.listdir(path):
-		with open(os.path.join(path, file), "r") as f:
+		with open(os.path.join(path, file)) as f:
 			property_setters = json.load(f)
 		for doctype, properties in property_setters.items():
 			for args in properties:

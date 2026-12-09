@@ -1,8 +1,10 @@
-import frappe
-from frappe.query_builder.functions import Sum
-from apnaklub_mobile_app.api.barcode import get_variants
 import json
+
+import frappe
 from frappe import _
+from frappe.query_builder.functions import Sum
+
+from apnaklub_mobile_app.api.barcode import get_variants
 
 
 @frappe.whitelist()
@@ -12,9 +14,7 @@ def get_pick_list():
 		if not request_data.get("parent_warehouse"):
 			frappe.throw(_("Please define parent warehouse."))
 		filters = [["docstatus", "=", 0]]
-		lft, rgt = frappe.db.get_value(
-			"Warehouse", request_data.get("parent_warehouse"), ["lft", "rgt"]
-		)
+		lft, rgt = frappe.db.get_value("Warehouse", request_data.get("parent_warehouse"), ["lft", "rgt"])
 		warehouses = frappe.get_all(
 			"Warehouse", filters={"lft": [">=", lft], "rgt": ["<=", rgt], "is_group": 1}, pluck="name"
 		)
@@ -41,13 +41,24 @@ def get_pick_list_items():
 		batch = frappe.qb.DocType("Batch")
 		data = (
 			frappe.qb.from_(pli)
-			.left_join(warehouse).on(warehouse.name == pli.warehouse)
-			.left_join(batch).on(batch.name == pli.batch_no)
+			.left_join(warehouse)
+			.on(warehouse.name == pli.warehouse)
+			.left_join(batch)
+			.on(batch.name == pli.batch_no)
 			.select(
-				pli.idx, pli.item_code, pli.item_name, pli.warehouse, warehouse.warehouse_name,
-				Sum(pli.qty).as_("qty"), Sum(pli.picked_qty).as_("picked_qty"),
-				pli.skipped, pli.batch_no, pli.batch_expiry_date, batch.mfg_code,
-				batch.created_through_mobile_app, pli.main_item_code,
+				pli.idx,
+				pli.item_code,
+				pli.item_name,
+				pli.warehouse,
+				warehouse.warehouse_name,
+				Sum(pli.qty).as_("qty"),
+				Sum(pli.picked_qty).as_("picked_qty"),
+				pli.skipped,
+				pli.batch_no,
+				pli.batch_expiry_date,
+				batch.mfg_code,
+				batch.created_through_mobile_app,
+				pli.main_item_code,
 			)
 			.where(pli.parent == request_data.get("name"))
 			.groupby(pli.item_code, pli.main_item_code, pli.warehouse)
@@ -94,7 +105,8 @@ def get_pick_list_item_details():
 		)
 
 		item_barcodes = frappe.get_list(
-			"Item Barcode", {"parent": name}, pluck="barcode", parent_doctype="Item")
+			"Item Barcode", {"parent": name}, pluck="barcode", parent_doctype="Item"
+		)
 		variants = get_variants(item_barcodes)
 		data = {
 			"name": pick_list_name,
@@ -120,7 +132,7 @@ def get_pick_list_item_details():
 @frappe.whitelist()
 def update_pick_list_item():
 	if frappe.request.data:
-		response = dict()
+		response = dict()  # noqa: F841
 		request_data = json.loads(frappe.request.data)
 		check_pick_list_validation(request_data)
 		check_pick_list_item_warehouse_validation(request_data)
@@ -129,20 +141,22 @@ def update_pick_list_item():
 			frappe.throw(_("Pick List {} is submitted.").format(request_data.get("name")))
 
 		item_filters = {
-			'parent': request_data.get('name'),
-			'item_code': request_data.get('item_code'),
-			'warehouse': request_data.get('warehouse')
+			"parent": request_data.get("name"),
+			"item_code": request_data.get("item_code"),
+			"warehouse": request_data.get("warehouse"),
 		}
-		main_item_code = request_data.get('main_item_code')
+		main_item_code = request_data.get("main_item_code")
 
 		if main_item_code:
-			item_filters['main_item_code'] = main_item_code
+			item_filters["main_item_code"] = main_item_code
 
 		pick_list_rows = frappe.get_list(
 			"Pick List Item",
 			filters=item_filters,
 			fields=["name", "qty"],
-			order_by="idx", parent_doctype="Pick List")
+			order_by="idx",
+			parent_doctype="Pick List",
+		)
 		pick_list_item = [row.name for row in pick_list_rows]
 		if not pick_list_item:
 			return {"status": "Error", "message": "Pick List Item not found."}
@@ -165,25 +179,29 @@ def update_pick_list_item():
 
 			doc.reload()
 			doc.api_call_count += 1
-			update_logs.append(f'updated api_call_count {doc.api_call_count}')
+			update_logs.append(f"updated api_call_count {doc.api_call_count}")
 			doc.save()
-			return {"status": "Success", "message": "Pick List Updated", "update_logs": json.dumps(update_logs)}
+			return {
+				"status": "Success",
+				"message": "Pick List Updated",
+				"update_logs": json.dumps(update_logs),
+			}
 
 
 @frappe.whitelist()
 def update_bulk_pick_list_item():
 	if frappe.request.data:
-		response = dict()
+		response = dict()  # noqa: F841
 		request_data = json.loads(frappe.request.data)
-		
+
 		# Validate that items array is provided
 		if not request_data.get("items") or not isinstance(request_data.get("items"), list):
 			frappe.throw(_("Please provide 'items' array with pick list items to update."))
-		
+
 		items = request_data.get("items")
 		if not items:
 			return {"status": "Error", "message": "No items provided for bulk update."}
-		
+
 		# Validate all items have required fields
 		for item in items:
 			if not item.get("name"):
@@ -192,7 +210,7 @@ def update_bulk_pick_list_item():
 				frappe.throw(_("Item code is required for all items."))
 			if not item.get("warehouse"):
 				frappe.throw(_("Warehouse is required for all items."))
-		
+
 		# Group items by pick list name for efficient processing
 		pick_lists = {}
 		for item in items:
@@ -200,7 +218,7 @@ def update_bulk_pick_list_item():
 			if pick_list_name not in pick_lists:
 				pick_lists[pick_list_name] = []
 			pick_lists[pick_list_name].append(item)
-		
+
 		update_results = []
 
 		# Check every Item and Warehouse in the request with one query each.
@@ -212,16 +230,18 @@ def update_bulk_pick_list_item():
 			try:
 				# Validate pick list
 				check_pick_list_validation({"name": pick_list_name})
-				
+
 				# Check if pick list is submitted
 				if frappe.db.get_value("Pick List", pick_list_name, "docstatus") == 1:
-					update_results.append({
-						"pick_list": pick_list_name,
-						"status": "Error",
-						"message": f"Pick List {pick_list_name} is submitted."
-					})
+					update_results.append(
+						{
+							"pick_list": pick_list_name,
+							"status": "Error",
+							"message": f"Pick List {pick_list_name} is submitted.",
+						}
+					)
 					continue
-				
+
 				# Get pick list document for updating
 				doc = frappe.get_doc("Pick List", pick_list_name)
 
@@ -236,17 +256,19 @@ def update_bulk_pick_list_item():
 
 						pick_list_rows = rows_by_item.get(item_index, [])
 						pick_list_item_names = [row.name for row in pick_list_rows]
-						
+
 						if not pick_list_item_names:
-							update_results.append({
-								"pick_list": pick_list_name,
-								"item_code": item_data.get('item_code'),
-								"warehouse": item_data.get('warehouse'),
-								"status": "Error",
-								"message": "Pick List Item not found."
-							})
+							update_results.append(
+								{
+									"pick_list": pick_list_name,
+									"item_code": item_data.get("item_code"),
+									"warehouse": item_data.get("warehouse"),
+									"status": "Error",
+									"message": "Pick List Item not found.",
+								}
+							)
 							continue
-						
+
 						# Update skipped status if provided
 						if "skipped" in item_data:
 							frappe.db.set_value(
@@ -255,53 +277,49 @@ def update_bulk_pick_list_item():
 								"skipped",
 								item_data.get("skipped"),
 							)
-						
+
 						# Update picked quantity if provided
 						if "picked_qty" in item_data:
 							distribute_picked_qty(pick_list_rows, item_data.get("picked_qty"))
-						
-						update_results.append({
-							"pick_list": pick_list_name,
-							"item_code": item_data.get('item_code'),
-							"warehouse": item_data.get('warehouse'),
-							"status": "Success",
-							"message": "Item updated successfully"
-						})
-						
+
+						update_results.append(
+							{
+								"pick_list": pick_list_name,
+								"item_code": item_data.get("item_code"),
+								"warehouse": item_data.get("warehouse"),
+								"status": "Success",
+								"message": "Item updated successfully",
+							}
+						)
+
 					except Exception as e:
-						update_results.append({
-							"pick_list": pick_list_name,
-							"item_code": item_data.get('item_code'),
-							"warehouse": item_data.get('warehouse'),
-							"status": "Error",
-							"message": str(e)
-						})
-				
+						update_results.append(
+							{
+								"pick_list": pick_list_name,
+								"item_code": item_data.get("item_code"),
+								"warehouse": item_data.get("warehouse"),
+								"status": "Error",
+								"message": str(e),
+							}
+						)
+
 				# Update pick list document
 				doc.reload()
 				doc.api_call_count += 1
 				doc.save()
-				
+
 			except Exception as e:
-				update_results.append({
-					"pick_list": pick_list_name,
-					"status": "Error",
-					"message": str(e)
-				})
-		
+				update_results.append({"pick_list": pick_list_name, "status": "Error", "message": str(e)})
+
 		# Count successes and failures
 		success_count = len([r for r in update_results if r.get("status") == "Success"])
 		error_count = len([r for r in update_results if r.get("status") == "Error"])
-		
+
 		return {
 			"status": "Success" if error_count == 0 else "Partial Success",
 			"message": f"Bulk update completed. {success_count} successful, {error_count} failed.",
 			"results": update_results,
-			"summary": {
-				"total_items": len(items),
-				"successful": success_count,
-				"failed": error_count
-			}
+			"summary": {"total_items": len(items), "successful": success_count, "failed": error_count},
 		}
 
 
@@ -310,7 +328,8 @@ def get_pick_list_batches(pick_list_name, item_code, warehouse, main_item_code):
 	batch = frappe.qb.DocType("Batch")
 	query = (
 		frappe.qb.from_(pli)
-		.left_join(batch).on(batch.name == pli.batch_no)
+		.left_join(batch)
+		.on(batch.name == pli.batch_no)
 		.select(pli.batch_no, pli.qty, batch.expiry_date, batch.created_through_mobile_app)
 		.where((pli.parent == pick_list_name) & (pli.item_code == item_code) & (pli.warehouse == warehouse))
 	)
@@ -327,9 +346,9 @@ def check_pick_list_validation(request_data):
 		frappe.throw(_("Pick List {} not exists.").format(request_data.get("name")))
 	if frappe.db.get_value("Pick List", request_data.get("name"), "docstatus") == 2:
 		frappe.throw(_("Pick List {} is Cancelled.").format(request_data.get("name")))
-	if not frappe.has_permission(
-		"Pick List", "read", request_data.get("name")
-	) or not frappe.has_permission("Pick List", "write", request_data.get("name")):
+	if not frappe.has_permission("Pick List", "read", request_data.get("name")) or not frappe.has_permission(
+		"Pick List", "write", request_data.get("name")
+	):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 
 

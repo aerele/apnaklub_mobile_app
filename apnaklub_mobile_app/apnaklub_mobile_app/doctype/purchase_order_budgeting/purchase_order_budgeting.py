@@ -3,11 +3,13 @@
 
 from frappe.model.document import Document
 
+
 class PurchaseOrderBudgeting(Document):
-    def on_update(self,method = None):
-        return
-        sync_with_po_budgeting(self)
-   
+	def on_update(self, method=None):
+		return
+		sync_with_po_budgeting(self)  # noqa: F821
+
+
 # def sync_with_po_budgeting(self):
 #     if getattr(frappe.flags, "in_sync_with_po_budgeting", False):
 #         return
@@ -61,7 +63,7 @@ class PurchaseOrderBudgeting(Document):
 #                     for d in self.po_budget
 #                 ):
 #                     rows_to_remove.append(row)
-            
+
 #             for row in rows_to_remove:
 #                 doc.po_budget.remove(row)
 

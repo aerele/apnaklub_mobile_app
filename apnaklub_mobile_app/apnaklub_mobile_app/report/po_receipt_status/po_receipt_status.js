@@ -34,7 +34,16 @@ frappe.query_reports["PO Receipt Status"] = {
 			fieldname: "status",
 			label: __("Status"),
 			fieldtype: "Select",
-			options: ["", "To Receive and Bill", "To Receive", "To Bill", "On Hold", "Completed", "Closed", "Delivered"],
+			options: [
+				"",
+				"To Receive and Bill",
+				"To Receive",
+				"To Bill",
+				"On Hold",
+				"Completed",
+				"Closed",
+				"Delivered",
+			],
 		},
 		{
 			fieldname: "item_code",

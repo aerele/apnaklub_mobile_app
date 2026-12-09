@@ -1,7 +1,7 @@
 // Copyright (c) 2024, Nirali Satapara and contributors
 // For license information, please see license.txt
 
-frappe.ui.form.on('Purchase Order Budgeting', {
+frappe.ui.form.on("Purchase Order Budgeting", {
 	// onload: function(frm) {
 	// 	frappe.meta.get_docfield('PO Budget', 'remaining_budget',frm.doc.name).read_only = 1;
 	// 	frappe.meta.get_docfield('PO Budget', 'utilized_amount',frm.doc.name).read_only = 1;
@@ -23,7 +23,7 @@ frappe.ui.form.on('Purchase Order Budgeting', {
 // 	start_date: function (frm, cdt, cdn) {
 //         var child = locals[cdt][cdn];
 //         var is_overlapping = false;
-    
+
 //         frm.doc.po_budget.forEach(function(row) {
 //             if (row.name !== cdn && row.department === child.department) {
 //                 if (row.start_date <= child.start_date && child.start_date <= row.end_date) {
@@ -31,7 +31,7 @@ frappe.ui.form.on('Purchase Order Budgeting', {
 //                 }
 //             }
 //         });
-    
+
 //         if (is_overlapping) {
 //             frappe.msgprint(__("The selected date range overlaps with another row for the same department."));
 //             frappe.model.set_value(cdt, cdn, "start_date", null);
