@@ -1,0 +1,208 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-09 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "receivable_closing_voucher",
+  "closing_date",
+  "company",
+  "column_break_party",
+  "party_type",
+  "party",
+  "column_break_account",
+  "account",
+  "account_currency",
+  "section_break_company",
+  "invoiced",
+  "paid",
+  "column_break_company_amounts",
+  "credit_note",
+  "outstanding",
+  "section_break_account",
+  "invoiced_in_account_currency",
+  "paid_in_account_currency",
+  "column_break_account_amounts",
+  "credit_note_in_account_currency",
+  "outstanding_in_account_currency"
+ ],
+ "fields": [
+  {
+   "fieldname": "receivable_closing_voucher",
+   "fieldtype": "Link",
+   "label": "Receivable Closing Voucher",
+   "options": "Receivable Closing Voucher",
+   "search_index": 1,
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "closing_date",
+   "fieldtype": "Date",
+   "label": "Closing Date",
+   "search_index": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "search_index": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_party",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "party_type",
+   "fieldtype": "Link",
+   "label": "Party Type",
+   "options": "Party Type",
+   "read_only": 1
+  },
+  {
+   "fieldname": "party",
+   "fieldtype": "Dynamic Link",
+   "label": "Party",
+   "options": "party_type",
+   "search_index": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_account",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "account",
+   "fieldtype": "Link",
+   "label": "Account",
+   "options": "Account",
+   "search_index": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "account_currency",
+   "fieldtype": "Link",
+   "label": "Account Currency",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_company",
+   "fieldtype": "Section Break",
+   "label": "In Company Currency"
+  },
+  {
+   "fieldname": "invoiced",
+   "fieldtype": "Currency",
+   "label": "Invoiced Amount",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "paid",
+   "fieldtype": "Currency",
+   "label": "Paid Amount",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_company_amounts",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "credit_note",
+   "fieldtype": "Currency",
+   "label": "Credit Note Amount",
+   "options": "Company:company:default_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "outstanding",
+   "fieldtype": "Currency",
+   "label": "Outstanding Amount",
+   "options": "Company:company:default_currency",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_account",
+   "fieldtype": "Section Break",
+   "label": "In Account Currency"
+  },
+  {
+   "fieldname": "invoiced_in_account_currency",
+   "fieldtype": "Currency",
+   "label": "Invoiced Amount in Account Currency",
+   "options": "account_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "paid_in_account_currency",
+   "fieldtype": "Currency",
+   "label": "Paid Amount in Account Currency",
+   "options": "account_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_account_amounts",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "credit_note_in_account_currency",
+   "fieldtype": "Currency",
+   "label": "Credit Note Amount in Account Currency",
+   "options": "account_currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "outstanding_in_account_currency",
+   "fieldtype": "Currency",
+   "label": "Outstanding Amount in Account Currency",
+   "options": "account_currency",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-10 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Apnaklub Mobile App",
+ "name": "Receivable Closing Balance",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "role": "Accounts User"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "role": "Accounts Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "role": "Auditor"
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
