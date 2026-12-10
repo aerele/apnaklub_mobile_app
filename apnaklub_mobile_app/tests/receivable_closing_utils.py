@@ -33,6 +33,8 @@ RCB = "Receivable Closing Balance"
 TRANSACTIONS = {
 	"Payment Ledger Entry": [],
 	"GL Entry": [],
+	"Account Closing Balance": [],
+	"Period Closing Voucher": [],
 	"Sales Invoice": ["Sales Invoice Item", "Sales Invoice Payment", "Sales Taxes and Charges"],
 	"Payment Entry": ["Payment Entry Reference", "Payment Entry Deduction"],
 	"Journal Entry": ["Journal Entry Account"],
@@ -128,6 +130,41 @@ def make_receivable_account(name, currency=None):
 			"account_currency": currency,
 		}
 	).insert()
+
+
+def make_closing_account():
+	"""The liability account a Period Closing Voucher posts the year's profit to."""
+	name = f"_RCV Closing Reserve - {ABBR}"
+	if not frappe.db.exists("Account", name):
+		frappe.get_doc(
+			{
+				"doctype": "Account",
+				"account_name": "_RCV Closing Reserve",
+				"parent_account": f"Current Liabilities - {ABBR}",
+				"company": COMPANY,
+				"root_type": "Liability",
+				"account_type": "",
+			}
+		).insert()
+	return name
+
+
+def make_period_closing(fiscal_year, posting_date):
+	"""Submit a Period Closing Voucher of the test company."""
+	doc = frappe.get_doc(
+		{
+			"doctype": "Period Closing Voucher",
+			"transaction_date": posting_date,
+			"posting_date": posting_date,
+			"company": COMPANY,
+			"fiscal_year": fiscal_year,
+			"closing_account_head": make_closing_account(),
+			"remarks": "RCV test",
+		}
+	)
+	doc.insert()
+	doc.submit()
+	return doc
 
 
 def make_item():
@@ -299,7 +336,7 @@ def purge_transactions():
 	frappe.db.delete(RCV, {"company": COMPANY})
 	for doctype, children in TRANSACTIONS.items():
 		names_filter = {"company": COMPANY}
-		if doctype in ("Payment Ledger Entry", "GL Entry"):
+		if doctype in ("Payment Ledger Entry", "GL Entry", "Account Closing Balance"):
 			frappe.db.delete(doctype, names_filter)
 			continue
 		names = frappe.get_all(doctype, filters=names_filter, pluck="name")

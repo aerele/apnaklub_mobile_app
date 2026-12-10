@@ -97,7 +97,8 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 		super().setUpClass()
 		purge_everything()
 		make_masters()
-		frappe.db.commit()
+		# the closing job runs in its own transaction, so the masters must be committed
+		frappe.db.commit()  # nosemgrep
 
 	def setUp(self):
 		self.saved_setting = frappe.db.get_single_value("Apnaklub Settings", SETTING)
@@ -107,7 +108,8 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 		frappe.set_user("Administrator")
 		self.set_setting(self.saved_setting)
 		purge_transactions()
-		frappe.db.commit()
+		# the closing job commits, so the test data is cleaned up with a commit too
+		frappe.db.commit()  # nosemgrep
 
 	def test_checkbox_off_gives_the_core_report(self):
 		self.make_year_one_documents()
@@ -454,7 +456,8 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 		frappe.flags.enqueue_after_commit = []
 		if payments_up_to:
 			frappe.db.set_value(RCV, doc.name, "payments_up_to", payments_up_to)
-			frappe.db.commit()
+			# the job reads the cutoff in its own transaction
+			frappe.db.commit()  # nosemgrep
 		with nullcontext() if payments_up_to else patch.object(ClosingJob, "set_cutoff", lambda job: None):
 			process_closing(doc.name)
 		self.assertEqual(frappe.db.get_value(RCV, doc.name, "status"), "Completed")
@@ -493,7 +496,8 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 
 	def set_setting(self, value):
 		frappe.db.set_single_value("Apnaklub Settings", SETTING, value)
-		frappe.db.commit()
+		# the report reads the setting in a fresh transaction
+		frappe.db.commit()  # nosemgrep
 
 
 # Result helpers. The report returns (columns, data, message, chart, report_summary, skip_total_row).
@@ -727,4 +731,5 @@ def purge_everything():
 			"Currency Exchange", {"from_currency": "EUR", "to_currency": "USD", "date": "2015-01-01"}
 		)
 		frappe.flags.arc_exchange_created = False
-	frappe.db.commit()
+	# the closing job runs in its own transaction, so the masters must be committed
+	frappe.db.commit()  # nosemgrep

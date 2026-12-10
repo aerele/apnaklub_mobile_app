@@ -1,7 +1,8 @@
 // Copyright (c) 2026, Nirali Satapara and contributors
 // For license information, please see license.txt
 
-const RCV = "apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher";
+const RCV =
+	"apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher";
 const RETRY = __("Retry");
 
 frappe.ui.form.on("Receivable Closing Voucher", {

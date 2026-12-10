@@ -3,12 +3,17 @@
 
 {% include "erpnext/accounts/report/accounts_receivable/accounts_receivable.js" %}
 
-// Same filters, formatter and buttons as the core report. The filters are deep copied so the dimension
-// filters added later to the core report do not leak in, and added again below for this report.
+// Same filters, formatter and buttons as the core report, except the Accounts Receivable Summary button.
+// Each filter is copied one level deep, so the dimension filters that core adds later to its own list do not
+// leak in and are added again below for this report. Arrays inside a filter (the Party Type options, which
+// core fills after loading) must stay the same reference, so they are not deep copied.
 frappe.query_reports["Accounts Receivable with Closing Balance"] = Object.assign(
 	{},
 	frappe.query_reports["Accounts Receivable"],
-	{ filters: $.extend(true, [], frappe.query_reports["Accounts Receivable"].filters) }
+	{
+		filters: frappe.query_reports["Accounts Receivable"].filters.map((filter) => Object.assign({}, filter)),
+		onload: function () {},
+	}
 );
 
 erpnext.utils.add_dimensions("Accounts Receivable with Closing Balance", 9);

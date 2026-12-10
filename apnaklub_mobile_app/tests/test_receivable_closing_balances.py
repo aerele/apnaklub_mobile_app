@@ -341,9 +341,18 @@ class TestReceivableClosingBalances(ReceivableClosingTestCase):
 
 	def make_year_one_documents(self, customers):
 		"""One customer per case. Returns the customers whose settled invoices core no longer shows."""
-		(invoice_paid, settled, refund, standalone, advance, pos, write_off, returned, accounts, foreign) = (
-			customers
-		)
+		(
+			invoice_paid,
+			settled,
+			refund,
+			standalone,
+			advance,
+			pos,
+			write_off,
+			returned,
+			accounts,
+			foreign,
+		) = customers
 		invoice = make_invoice(invoice_paid, 1000, "2015-06-01")
 		make_payment(invoice, "2015-06-15", 400)
 
