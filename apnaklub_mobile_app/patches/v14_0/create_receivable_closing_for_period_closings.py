@@ -1,5 +1,7 @@
 """Close the receivables of every fiscal year that already has a submitted Period Closing Voucher.
 
+The closings made before this patch are deleted first, so every year is closed again by the same rules.
+
 Each closing runs here, one after the other and with no background job, because the ledger can be huge and a
 queue would start them all at once.
 """
@@ -17,16 +19,24 @@ FAILED_TITLE = "Receivable Closing Not Created"
 
 
 def execute():
+	delete_old_closings()
 	for period_closing in get_period_closings():
 		result = close_year(period_closing)
-		print(f"{period_closing.name} ({period_closing.fiscal_year}): {result}")  # noqa: T201
+		print(f"{period_closing.name} ({period_closing.fiscal_year}): {result}")
+
+
+def delete_old_closings():
+	"""Remove every closing and its rows. Nothing links to them, so they are deleted directly."""
+	for doctype in ("Receivable Closing Balance", "Receivable Closing Customer", VOUCHER):
+		frappe.db.delete(doctype)
+	print(f"deleted the old {VOUCHER} records")
 
 
 def get_period_closings():
 	return frappe.get_all(
 		"Period Closing Voucher",
 		filters={"docstatus": 1},
-		fields=["name", "company", "fiscal_year", "creation"],
+		fields=["name", "company", "fiscal_year"],
 		order_by="posting_date asc, creation asc",
 	)
 
@@ -57,8 +67,7 @@ def submit_closing(period_closing):
 				"doctype": VOUCHER,
 				"company": period_closing.company,
 				"fiscal_year": period_closing.fiscal_year,
-				# entries made before the Period Closing Voucher are in the closing, later ones are read as usual
-				"payments_up_to": period_closing.creation,
+				# no payments_up_to: the job sets it when it starts, so payments made up to then are in the closing
 			}
 		)
 		closing.flags.ignore_permissions = True

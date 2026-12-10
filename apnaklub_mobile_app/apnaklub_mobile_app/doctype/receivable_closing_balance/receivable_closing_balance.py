@@ -40,9 +40,11 @@ Not applied, and why:
 
 import frappe
 from erpnext.accounts.utils import get_currency_precision
+from frappe import qb
 from frappe.model.document import Document
 from frappe.model.dynamic_links import invalidate_distinct_link_doctypes
-from frappe.utils import add_days, create_batch, flt, getdate
+from frappe.query_builder import Order
+from frappe.utils import create_batch, flt, getdate
 
 PARTY_TYPE = "Customer"
 AMOUNTS = ("invoiced", "paid", "credit_note")
@@ -64,28 +66,29 @@ def on_doctype_update():
 
 
 def get_latest_closing(company, on_or_before):
-	"""Return the latest completed closing usable on the date, or None.
+	"""Return the latest completed closing whose fiscal year has started on the date, or None.
 
-	It is dated on or before the date, and its cutoff date, when it has one, is not after the date: until
-	then the entries it took in after the year end are not in the ledger the report reads.
+	It may be dated before the date, or after it when the date is inside its fiscal year. Its cutoff
+	(Payments Up To) does not matter here.
 	"""
-	closings = frappe.get_all(
-		"Receivable Closing Voucher",
-		filters={
-			"company": company,
-			"docstatus": 1,
-			"status": "Completed",
-			"closing_date": ("<=", on_or_before),
-		},
-		or_filters=[
-			["payments_up_to", "is", "not set"],
-			["payments_up_to", "<", add_days(on_or_before, 1)],
-		],
-		fields=["name", "closing_date", "payments_up_to"],
-		order_by="closing_date desc",
-		limit=1,
+	closing = qb.DocType("Receivable Closing Voucher")
+	year = qb.DocType("Fiscal Year")
+	rows = (
+		qb.from_(closing)
+		.join(year)
+		.on(year.name == closing.fiscal_year)
+		.select(closing.name, closing.closing_date, closing.payments_up_to)
+		.where(
+			(closing.company == company)
+			& (closing.docstatus == 1)
+			& (closing.status == "Completed")
+			& (year.year_start_date <= on_or_before)
+		)
+		.orderby(closing.closing_date, order=Order.desc)
+		.limit(1)
+		.run(as_dict=True)
 	)
-	return closings[0] if closings else None
+	return rows[0] if rows else None
 
 
 def get_receivable_accounts(company):
