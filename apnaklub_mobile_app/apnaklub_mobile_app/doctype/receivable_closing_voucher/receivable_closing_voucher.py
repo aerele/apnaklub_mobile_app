@@ -47,7 +47,9 @@ class ReceivableClosingVoucher(Document):
 
 	def on_submit(self):
 		self.db_set("status", "Queued")
-		enqueue_closing(self.name)
+		# the patch of existing years runs each closing itself, so a huge ledger never waits in a queue
+		if not self.flags.skip_enqueue:
+			enqueue_closing(self.name)
 
 	def before_cancel(self):
 		self.validate_job_is_not_running()
@@ -235,7 +237,8 @@ class ClosingJob:
 			and frappe.db.get_value(VOUCHER, self.name, "status", for_update=True) == "In Progress"
 		):
 			self.set_status("Failed")
-		frappe.db.commit()
+		# the Failed status must survive the rollback of the failed job
+		frappe.db.commit()  # nosemgrep
 
 	def start(self):
 		"""Lock the voucher and mark it In Progress. Returns False when there is nothing to run.
@@ -253,7 +256,8 @@ class ClosingJob:
 		self.accounts = get_receivable_accounts(self.doc.company)
 		self.doc.db_set("status", "In Progress")
 		self.set_cutoff()
-		frappe.db.commit()
+		# other workers must see the In Progress lock and the cutoff before customers are closed
+		frappe.db.commit()  # nosemgrep
 		self.started = True
 		return True
 
@@ -283,7 +287,8 @@ class ClosingJob:
 			).db_insert()
 		# db_insert skips the link check that tells the framework a new party type is in use
 		invalidate_distinct_link_doctypes(CUSTOMER, "party_type", PARTY_TYPE)
-		frappe.db.commit()
+		# the customer rows must be saved before each customer is closed and committed
+		frappe.db.commit()  # nosemgrep
 
 	def get_parties(self):
 		ple = frappe.qb.DocType("Payment Ledger Entry")
@@ -322,7 +327,8 @@ class ClosingJob:
 			self.undo_customer()
 			self.set_customer_status(row.name, "Failed")
 			self.log_error(CUSTOMER_FAILED_TITLE, row.party)
-		frappe.db.commit()
+		# each customer is saved on its own, so one failing customer does not undo the others
+		frappe.db.commit()  # nosemgrep
 
 	@staticmethod
 	def undo_customer():
@@ -339,7 +345,8 @@ class ClosingJob:
 			return
 		not_done = frappe.db.exists(CUSTOMER, {"parent": self.name, "status": ("!=", "Completed")})
 		self.set_status("Failed" if not_done else "Completed")
-		frappe.db.commit()
+		# the final status is the job's last write and must be saved
+		frappe.db.commit()  # nosemgrep
 
 	def set_status(self, status):
 		frappe.db.set_value(VOUCHER, self.name, "status", status)

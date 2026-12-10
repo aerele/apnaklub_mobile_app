@@ -66,6 +66,9 @@ doc_events = {
 	"Warehouse": {
 		"before_save": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.warehouse.before_save",
 	},
+	"Period Closing Voucher": {
+		"on_submit": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.period_closing_voucher.on_submit",
+	},
 	"Accounts Settings": {
 		"validate": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.accounts_settings.accounts_settings.validate"
 	},
