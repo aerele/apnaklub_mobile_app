@@ -3,14 +3,17 @@
 
 """Accounts Receivable that starts from a Receivable Closing Voucher instead of the whole ledger.
 
-Each party and account of the closing becomes one row, and only the ledger after the closing date is read.
-The closing is the latest Completed one dated on or before the report date. On the closing date itself only
-its rows show.
+Each party and account of the closing becomes one row. The closing is the latest Completed one whose fiscal
+year has started on the report date. A report date inside that fiscal year (up to the closing date) shows only
+the closing rows as stored, with nothing recalculated and no ledger read, so they can include invoices dated
+after the report date and payments made after the year end. A report date after the closing date reads the
+ledger after the closing date too, from the day after the closing date and whatever its cutoff (Payments Up To).
+A report date before the first closed year runs the core report.
 
-A closing with a cutoff (Payments Up To) already holds the entries dated after the closing date that settle a
-voucher of the closed year and were created by the cutoff, so the report skips those, and takes out of the
-closing rows the ones cancelled after the cutoff. Everything created later is read as usual. A closing without
-a cutoff is read as before. The closing is not used before the date of its cutoff.
+A closing with a cutoff already holds the entries dated after the closing date that settle a voucher of the
+closed year and were created by the cutoff, so the report skips those, and takes out of the closing rows the
+ones cancelled after the cutoff. Everything created later is read as usual. A closing without a cutoff is
+read as before.
 
 Mirrors ERPNext 14.92.14 ReceivablePayableReport (accounts_receivable.py). These core methods are overridden
 or copied here, or relied on by the closing rows, and test_accounts_receivable_with_closing_balance pins a hash
@@ -54,8 +57,8 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 		super().__init__(filters)
 		self.closing = closing
 		self.closing_date = getdate(closing.closing_date)
-		# the report date is the closing date: only the closing rows are shown
-		self.inside_closed_year = self.closing_date == self.filters.report_date
+		# the report date is in the closed year: only the closing rows are shown
+		self.inside_closed_year = self.filters.report_date <= self.closing_date
 		self.closed_vouchers = set()
 		# None for a closing made without one: nothing after the closing date is inside it
 		self.cutoff = closing.get("payments_up_to")
@@ -295,7 +298,7 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 
 	def get_future_payments(self):
 		if self.inside_closed_year:
-			# on the closing date nothing after it is read
+			# in the closed year nothing is read from the ledger
 			self.future_payments = frappe._dict()
 			return
 		super().get_future_payments()

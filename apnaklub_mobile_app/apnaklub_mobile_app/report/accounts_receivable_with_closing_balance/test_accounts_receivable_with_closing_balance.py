@@ -21,7 +21,7 @@ from erpnext.accounts.report.accounts_receivable.accounts_receivable import (
 from erpnext.accounts.report.accounts_receivable.accounts_receivable import execute as core_execute
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from frappe.tests.utils import FrappeTestCase
-from frappe.utils import add_days, flt
+from frappe.utils import add_days, flt, now_datetime
 
 from apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher import (
 	ClosingJob,
@@ -46,6 +46,11 @@ CASH = f"Cash - {ABBR}"
 ITEM = "_ARC Service"
 SALES_PERSON = "_ARC Sales Person"
 FY1, FY2, FY3, FY4 = "_ARC FY1", "_ARC FY2", "_ARC FY3", "_ARC FY4"
+GROUP, CHILD_GROUP = "_ARC Group", "_ARC Group Child"
+TERRITORY, CHILD_TERRITORY = "_ARC Territory", "_ARC Territory Child"
+TERMS = "_ARC Terms"
+PARTNER = "_ARC Partner"
+RANGES = ("range1", "range2", "range3", "range4")
 SETTING = "use_receivable_closing_in_ar_report"
 RCV, RCB = "Receivable Closing Voucher", "Receivable Closing Balance"
 TRANSACTIONS = {
@@ -235,17 +240,38 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 		}
 		self.assertEqual({(row.party, row.party_account): row.outstanding for row in data}, closed)
 
-	def test_a_date_inside_a_closed_year_never_uses_that_closing(self):
-		# the closing is the balance at the year end: using it for an earlier date would show entries after it
+	def test_a_date_inside_a_closed_year_shows_exactly_the_stored_closing_rows(self):
 		customers = self.make_year_one_documents()
-		self.close(FY1)
+		closing = self.close(FY1)
+		stored = stored_balances(closing)
+		# entered after the closing but dated inside the closed year: the closing does not hold them
+		(late,) = make_customers(1, start=20)
+		make_invoice(late, 777, "2015-08-01")
 		make_payment(customers["invoice"], "2015-12-01", 100)
 
-		filters = self.filters("2015-09-30")
-		self.assertIsNone(get_applicable_closing(frappe._dict(filters)))
-		self.assertEqual(execute(filters), core_execute(filters))
+		spy = patch.object(
+			ClosingReceivablePayableReport,
+			"prepare_ple_query",
+			autospec=True,
+			side_effect=ClosingReceivablePayableReport.prepare_ple_query,
+		)
+		with spy as ledger_reads:
+			# 2015-06-20 is before the invoices of July and August 2015 the closing holds, and they show
+			for report_date in ("2015-04-01", "2015-06-20", "2015-09-30"):
+				filters = self.filters(report_date)
+				self.assertEqual(
+					get_applicable_closing(frappe._dict(filters)).name, closing.name, report_date
+				)
+				data = as_rows(execute(filters))
+				self.assertTrue(all(row.closing_voucher == closing.name for row in data), report_date)
+				self.assertEqual({(row.party, row.party_account): row.outstanding for row in data}, stored)
+				self.assertNotIn(late, {row.party for row in data})
+			# the ledger is not read inside the closed year, and is read after the closing date
+			self.assertEqual(ledger_reads.call_count, 0)
+			execute(self.filters("2016-09-30"))
+			self.assertEqual(ledger_reads.call_count, 1)
 
-	def test_three_closings_each_date_uses_the_latest_closing_on_or_before_it(self):
+	def test_three_closings_each_date_uses_the_closing_of_the_fiscal_year_it_falls_in(self):
 		first, second, third = make_customers(3)
 		old_invoice = make_invoice(first, 1000, "2015-06-01")
 		other_invoice = make_invoice(second, 500, "2015-06-01")
@@ -258,26 +284,33 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 		fy3 = self.close(FY3)
 		make_invoice(second, 70, "2018-05-01")
 
-		# (report date, closing it starts from, whether only the closing rows show)
+		# (report date, closing it starts from, whether only the closing rows show, whether core gives the same)
 		cases = (
-			("2015-09-30", None, False),
-			("2016-03-31", fy1, True),
-			("2016-09-30", fy1, False),
-			("2017-03-31", fy2, True),
-			("2017-09-30", fy2, False),
-			("2018-03-31", fy3, True),
-			("2018-06-30", fy3, False),
+			("2015-03-31", None, False, True),
+			("2015-04-01", fy1, True, False),
+			("2015-09-30", fy1, True, False),
+			("2016-03-31", fy1, True, True),
+			("2016-04-01", fy2, True, False),
+			("2016-09-30", fy2, True, False),
+			("2017-03-31", fy2, True, True),
+			("2017-04-01", fy3, True, False),
+			("2017-09-30", fy3, True, False),
+			("2018-03-31", fy3, True, True),
+			("2018-06-30", fy3, False, True),
 		)
-		for report_date, closing, only_closing_rows in cases:
-			filters = self.filters(report_date)
-			result = execute(filters)
-			self.assertEqual(
-				outstanding_by_key(result), outstanding_by_key(core_execute(filters)), report_date
-			)
-			closing_names = {row.closing_voucher for row in as_rows(result) if row.closing_voucher}
-			self.assertEqual(closing_names, {closing.name} if closing else set(), report_date)
-			all_closing = all(row.closing_voucher for row in as_rows(result))
-			self.assertEqual(all_closing, only_closing_rows, report_date)
+		for report_date, closing, only_closing_rows, equals_core in cases:
+			with self.subTest(report_date):
+				filters = self.filters(report_date)
+				result = execute(filters)
+				closing_names = {row.closing_voucher for row in as_rows(result) if row.closing_voucher}
+				self.assertEqual(closing_names, {closing.name} if closing else set())
+				if closing:
+					self.assertEqual(all(row.closing_voucher for row in as_rows(result)), only_closing_rows)
+				if only_closing_rows:
+					shown = {(row.party, row.party_account): row.outstanding for row in as_rows(result)}
+					self.assertEqual(shown, stored_balances(closing))
+				if equals_core:
+					self.assertEqual(outstanding_by_key(result), outstanding_by_key(core_execute(filters)))
 
 	def test_party_currency_and_party_account_modes_equal_the_core_report(self):
 		usd, eur = make_customers(2)
@@ -320,34 +353,133 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 			"each party has exactly one subtotal, in the same order",
 		)
 
-	def test_a_cost_center_filter_gives_the_core_report(self):
-		self.make_year_one_documents()
-		self.close(FY1)
-		make_invoice(make_customers(1, start=30)[0], 60, "2016-06-01")
-
-		filters = {**self.filters("2016-09-30"), "cost_center": f"Main - {ABBR}"}
-		self.assertEqual(execute(filters), core_execute(filters))
-
 	def test_filters_the_closings_cannot_answer_give_the_core_report(self):
-		first, second = make_customers(2)
-		make_invoice(first, 100, "2015-06-01", sales_team=[sales_person_row()])
-		make_invoice(second, 200, "2015-06-01")
+		first, *_ = self.make_filter_documents()
 		self.close(FY1)
 		make_invoice(first, 40, "2016-06-01", sales_team=[sales_person_row()])
-		make_invoice(second, 60, "2016-06-01", sales_team=[sales_person_row()])
 
-		for extra in ({"sales_person": SALES_PERSON}, {"for_revaluation_journals": 1}):
-			filters = {**self.filters("2016-09-30"), **extra}
-			self.assertIsNone(get_applicable_closing(frappe._dict(filters)), extra)
-			self.assertEqual(execute(filters), core_execute(filters), extra)
+		# (filter, whether core can run it with the value: a made-up dimension has no ledger column)
+		cases = (
+			({"cost_center": f"Main - {ABBR}"}, True),
+			({"finance_book": "_ARC Book"}, True),
+			({"sales_person": SALES_PERSON}, True),
+			({"for_revaluation_journals": 1}, True),
+			({"party_type": "Shareholder"}, True),
+			({"project": "_ARC Project"}, False),
+		)
+		saved = frappe.flags.accounting_dimensions
+		# a dimension the site does not have: the filter is only looked at, never run on the ledger
+		frappe.flags.accounting_dimensions = [frappe._dict(fieldname="project")]
+		try:
+			for extra, core_can_run in cases:
+				for report_date in ("2015-12-31", "2016-09-30"):
+					with self.subTest(extra=extra, report_date=report_date):
+						filters = {**self.filters(report_date), **extra}
+						self.assertIsNone(get_applicable_closing(frappe._dict(filters)))
+						if core_can_run:
+							self.assertEqual(execute(filters), core_execute(filters))
+		finally:
+			frappe.flags.accounting_dimensions = saved
 
-	def test_another_party_type_filter_gives_the_core_report(self):
-		self.make_year_one_documents()
-		self.close(FY1)
+	def test_each_supported_filter_narrows_the_stored_rows_inside_a_closed_year(self):
+		first, second, third = self.make_filter_documents()
+		closing = self.close(FY1)
+		stored = stored_balances(closing)
+		self.assertEqual(len(stored), 4)
 
-		filters = {**self.filters("2016-09-30"), "party_type": "Shareholder"}
+		# (name, filter, parties kept, account kept)
+		cases = (
+			("company", {"company": COMPANY}, {first, second, third}, None),
+			("party type", {"party_type": "Customer"}, {first, second, third}, None),
+			("party", {"party": [second, third]}, {second, third}, None),
+			("party account", {"party_account": DEBTORS_2}, {first, second}, DEBTORS_2),
+			("customer group with child group", {"customer_group": GROUP}, {first, second}, None),
+			("child customer group", {"customer_group": CHILD_GROUP}, {first}, None),
+			("territory with child territory", {"territory": TERRITORY}, {first, second}, None),
+			("child territory", {"territory": CHILD_TERRITORY}, {first}, None),
+			("payment terms template", {"payment_terms_template": TERMS}, {first}, None),
+			("sales partner", {"sales_partner": PARTNER}, {first}, None),
+			(
+				"customer group and territory",
+				{"customer_group": GROUP, "territory": CHILD_TERRITORY},
+				{first},
+				None,
+			),
+		)
+		for name, extra, parties, account in cases:
+			with self.subTest(name):
+				filters = {**self.filters("2015-12-31"), **extra}
+				self.assertEqual(get_applicable_closing(frappe._dict(filters)).name, closing.name)
+				data = as_rows(execute(filters))
+				self.assertTrue(all(row.closing_voucher == closing.name for row in data))
+				expected = {
+					key: value
+					for key, value in stored.items()
+					if key[0] in parties and account in (None, key[1])
+				}
+				self.assertEqual({(row.party, row.party_account): row.outstanding for row in data}, expected)
+
+		# a company with no closing gives the core report
+		filters = {**self.filters("2015-12-31"), "company": "_ARC Other Co"}
 		self.assertIsNone(get_applicable_closing(frappe._dict(filters)))
-		self.assertEqual(execute(filters), core_execute(filters))
+
+	def test_the_views_and_ageing_fields_work_on_the_stored_rows_inside_a_closed_year(self):
+		first, second, third = self.make_filter_documents()
+		self.close(FY1)
+		per_party = {first: 1200, second: 500, third: 300}
+
+		# one row per party whatever its accounts
+		result = execute({**self.filters("2015-12-31"), "ignore_accounts": 1})
+		self.assertEqual({row.party: row.outstanding for row in as_rows(result)}, per_party)
+		self.assertEqual(len(as_rows(result)), 3)
+
+		# a subtotal row per party
+		result = execute({**self.filters("2015-12-31"), "group_by_party": 1})
+		subtotals = totals_by_party(result)
+		self.assertEqual({party: subtotals[party] for party in per_party}, per_party)
+
+		# a stored row is in the last bucket whatever the ranges and the ageing basis
+		for ageing_based_on in ("Due Date", "Posting Date"):
+			for ranges in ((30, 60, 90, 120), (15, 30, 45, 60)):
+				with self.subTest(ageing_based_on=ageing_based_on, ranges=ranges):
+					filters = {
+						**self.filters("2015-12-31"),
+						"ageing_based_on": ageing_based_on,
+						**dict(zip(RANGES, ranges, strict=True)),
+					}
+					for row in as_rows(execute(filters)):
+						self.assertEqual([row[name] for name in RANGES], [0, 0, 0, 0], row.party)
+						self.assertEqual(row.range5, row.outstanding, row.party)
+
+	def test_the_supported_filters_after_the_closing_date_equal_the_core_report(self):
+		first, second, third = self.make_filter_documents()
+		self.close(FY1)
+		make_payment(self.invoices[first], "2016-06-15", 300)
+		make_invoice(first, 40, "2016-06-01")
+		make_invoice(second, 60, "2016-06-02", account=DEBTORS_2)
+		make_invoice(third, 80, "2016-06-03")
+
+		cases = (
+			{},
+			{"party_type": "Customer"},
+			{"party": [second, third]},
+			{"party_account": DEBTORS_2},
+			{"customer_group": GROUP},
+			{"customer_group": CHILD_GROUP},
+			{"territory": TERRITORY},
+			{"territory": CHILD_TERRITORY},
+			{"payment_terms_template": TERMS},
+			{"sales_partner": PARTNER},
+			{"ignore_accounts": 1},
+			{"group_by_party": 1},
+		)
+		for extra in cases:
+			with self.subTest(extra):
+				filters = {**self.filters("2016-09-30"), **extra}
+				self.assertTrue(get_applicable_closing(frappe._dict(filters)))
+				result = execute(filters)
+				self.assertEqual(outstanding_by_party(result), outstanding_by_party(core_execute(filters)))
+				self.assertTrue(any(row.closing_voucher for row in as_rows(result)))
 
 	def test_the_ledger_after_the_closing_is_limited_to_customers(self):
 		self.make_year_one_documents()
@@ -432,6 +564,36 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 			({}, {}, {}),
 		)
 
+	def make_filter_documents(self):
+		"""Three customers of different groups, territories, terms and partner, with one closed year of invoices.
+
+		The first has a child group and territory, the terms and the partner, and two accounts. The second has the
+		parent group and territory. The third has none of these. Their attributes are set after the invoices, so
+		the invoices keep the dates and amounts given here.
+		"""
+		first, second, third = make_customers(3, start=50)
+		self.invoices = {
+			first: make_invoice(first, 1000, "2015-06-01"),
+			second: make_invoice(second, 500, "2015-06-02", account=DEBTORS_2),
+			third: make_invoice(third, 300, "2015-06-03"),
+		}
+		make_invoice(first, 200, "2015-06-05", account=DEBTORS_2)
+		for customer, values in (
+			(
+				first,
+				{
+					"customer_group": CHILD_GROUP,
+					"territory": CHILD_TERRITORY,
+					"payment_terms": TERMS,
+					"default_sales_partner": PARTNER,
+				},
+			),
+			(second, {"customer_group": GROUP, "territory": TERRITORY}),
+		):
+			frappe.db.set_value("Customer", customer, values)
+		frappe.db.commit()  # nosemgrep
+		return first, second, third
+
 	def make_year_one_documents(self):
 		"""Open, partly paid, settled and credit-note parties for the first year."""
 		invoice_name, settled_name, new = make_customers(3)
@@ -463,25 +625,53 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 		self.assertEqual(frappe.db.get_value(RCV, doc.name, "status"), "Completed")
 		return doc
 
-	def test_a_report_date_before_the_cutoff_date_uses_the_closing_before_it(self):
-		self.make_year_one_documents()
+	def test_a_date_inside_a_closed_year_shows_a_payment_cancelled_after_the_cutoff_as_stored(self):
+		(customer,) = make_customers(1)
+		invoice = make_invoice(customer, 1000, "2015-06-01")
+		payment = make_payment(invoice, "2016-04-05", 400)
+		closing = self.close(FY1, now_datetime())
+		stored = stored_balances(closing)
+		self.assertEqual(stored, {(customer, DEBTORS): 600})
+		payment.cancel()
+
+		# inside the closed year nothing is undone: the closing rows show as stored
+		inside = execute(self.filters("2015-12-31"))
+		self.assertEqual({(row.party, row.party_account): row.outstanding for row in as_rows(inside)}, stored)
+		# after the closing date the cancelled payment is taken out of the closing row, as core has it
+		filters = self.filters("2016-09-30")
+		after = execute(filters)
+		self.assertEqual(outstanding_by_key(after), {(customer, DEBTORS): 1000})
+		self.assertEqual(outstanding_by_key(after), outstanding_by_key(core_execute(filters)))
+
+	def test_a_date_after_the_closing_date_uses_the_closing_before_its_cutoff_date(self):
+		documents = self.make_year_one_documents()
 		fy1 = self.close(FY1, "2016-04-10 12:00:00")
-		fy2 = self.close(FY2, "2017-04-10 12:00:00")
+		# made after the cutoff, so the report reads it from the ledger
+		make_payment(documents["invoice"], "2016-04-02", 100)
 
 		# (report date, closing it starts from)
 		cases = (
-			("2016-03-31", None),
-			("2016-04-09", None),
+			("2015-03-31", None),
+			("2015-04-01", fy1),
+			("2016-03-31", fy1),
+			("2016-04-01", fy1),
+			("2016-04-09", fy1),
 			("2016-04-10", fy1),
-			("2017-04-09", fy1),
-			("2017-04-10", fy2),
+			("2016-09-30", fy1),
 		)
 		for report_date, expected in cases:
-			closing = get_applicable_closing(frappe._dict(self.filters(report_date)))
-			self.assertEqual(
-				closing.name if closing else None, expected.name if expected else None, report_date
-			)
-		self.assertEqual(execute(self.filters("2016-04-09")), core_execute(self.filters("2016-04-09")))
+			with self.subTest(report_date):
+				filters = self.filters(report_date)
+				closing = get_applicable_closing(frappe._dict(filters))
+				self.assertEqual(closing.name if closing else None, expected.name if expected else None)
+		# before the cutoff date, and not in the closed year: the closing plus the ledger, equal to core
+		for report_date in ("2016-04-01", "2016-04-09", "2016-04-10"):
+			with self.subTest(report_date):
+				filters = self.filters(report_date)
+				result = execute(filters)
+				self.assertEqual(outstanding_by_key(result), outstanding_by_key(core_execute(filters)))
+				self.assertTrue(any(row.closing_voucher for row in as_rows(result)))
+		self.assertEqual(execute(self.filters("2015-03-31")), core_execute(self.filters("2015-03-31")))
 
 	def filters(self, report_date="2016-09-30"):
 		return {
@@ -522,6 +712,16 @@ def outstanding_by_key(result, field="outstanding"):
 		key = (row.party, row.party_account)
 		totals[key] = flt(totals.get(key, 0) + flt(row.get(field)), 2)
 	return {key: value for key, value in totals.items() if value}
+
+
+def stored_balances(closing):
+	"""The outstanding of each party and account the closing holds."""
+	return {
+		(row.party, row.account): row.outstanding
+		for row in frappe.get_all(
+			RCB, {"receivable_closing_voucher": closing.name}, ["party", "account", "outstanding"]
+		)
+	}
 
 
 def outstanding_by_party(result):
@@ -591,6 +791,7 @@ def make_masters():
 	frappe.get_doc(
 		{"doctype": "Sales Person", "sales_person_name": SALES_PERSON, "parent_sales_person": "Sales Team"}
 	).insert()
+	make_customer_tree_masters()
 	if not frappe.db.exists(
 		"Currency Exchange", {"from_currency": "EUR", "to_currency": "USD", "date": "2015-01-01"}
 	):
@@ -618,6 +819,43 @@ def make_company():
 			"country": "Singapore",
 			"create_chart_of_accounts_based_on": "Standard Template",
 			"chart_of_accounts": "Standard",
+		}
+	).insert()
+
+
+def make_customer_tree_masters():
+	"""A parent and a child customer group and territory, a payment terms template and a sales partner."""
+	for doctype, field, parent, root, names in (
+		(
+			"Customer Group",
+			"customer_group_name",
+			"parent_customer_group",
+			"All Customer Groups",
+			(GROUP, CHILD_GROUP),
+		),
+		("Territory", "territory_name", "parent_territory", "All Territories", (TERRITORY, CHILD_TERRITORY)),
+	):
+		for name, parent_name in zip(names, (root, names[0]), strict=True):
+			frappe.get_doc({"doctype": doctype, field: name, parent: parent_name, "is_group": 1}).insert()
+	frappe.get_doc(
+		{
+			"doctype": "Payment Terms Template",
+			"template_name": TERMS,
+			"terms": [
+				{
+					"invoice_portion": 100,
+					"due_date_based_on": "Day(s) after invoice date",
+					"credit_days": 30,
+				}
+			],
+		}
+	).insert()
+	frappe.get_doc(
+		{
+			"doctype": "Sales Partner",
+			"partner_name": PARTNER,
+			"territory": "All Territories",
+			"commission_rate": 1,
 		}
 	).insert()
 
@@ -723,6 +961,15 @@ def purge_everything():
 	for doctype in ("Customer", "Item", "Sales Person"):
 		for name in frappe.get_all(doctype, filters={"name": ("like", "_ARC %")}, pluck="name"):
 			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
+	for doctype, name in (
+		("Payment Terms Template", TERMS),
+		("Sales Partner", PARTNER),
+		("Customer Group", CHILD_GROUP),
+		("Customer Group", GROUP),
+		("Territory", CHILD_TERRITORY),
+		("Territory", TERRITORY),
+	):
+		frappe.delete_doc(doctype, name, force=True, ignore_missing=True)
 	for fiscal_year in (FY1, FY2, FY3, FY4):
 		frappe.delete_doc("Fiscal Year", fiscal_year, force=True, ignore_missing=True)
 	frappe.delete_doc("Company", COMPANY, force=True, ignore_missing=True)

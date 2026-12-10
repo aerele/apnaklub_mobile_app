@@ -32,8 +32,8 @@ AMOUNTS = (
 def get_applicable_closing(filters):
 	"""The Completed closing the report starts from, or None when the core report must run.
 
-	It is the latest Completed closing dated on or before the report date. A later closing is never used,
-	because it holds the balance at its own date and not at the report date.
+	It is the latest Completed closing whose fiscal year has started on the report date. A report date inside
+	its fiscal year shows the closing as stored. A later closing is never used for a date before its year starts.
 	"""
 	if not use_closing(filters):
 		return None
