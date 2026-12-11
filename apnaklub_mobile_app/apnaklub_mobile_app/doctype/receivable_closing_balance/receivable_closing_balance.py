@@ -42,18 +42,16 @@ import frappe
 from erpnext.accounts.utils import get_currency_precision
 from frappe import qb
 from frappe.model.document import Document
-from frappe.model.naming import make_autoname
+from frappe.model.dynamic_links import invalidate_distinct_link_doctypes
 from frappe.query_builder import Order
-from frappe.utils import flt, now
+from frappe.utils import create_batch, flt
 
 PARTY_TYPE = "Customer"
 AMOUNTS = ("invoiced", "paid", "credit_note")
 RECEIVABLE_VOUCHER_TYPES = ("Journal Entry", "Payment Entry")
 INVOICE_TYPES = ("Sales Invoice", "Purchase Invoice")
 REVALUATION_VOUCHER_TYPES = ("Exchange Rate Revaluation", "Exchange Gain Or Loss")
-STANDARD_FIELDS = ("name", "creation", "modified", "modified_by", "owner", "docstatus", "idx")
-CLOSING_FIELDS = ("receivable_closing_voucher", "closing_date", "company")
-PARTY_FIELDS = ("party_type", "party", "account", "account_currency")
+LOOKUP_CHUNK = 5000
 
 
 class ReceivableClosingBalance(Document):
@@ -97,60 +95,17 @@ def get_receivable_accounts(company):
 	return frappe.get_all("Account", filters={"account_type": "Receivable", "company": company}, pluck="name")
 
 
-def get_return_map(company, parties):
-	"""Credit notes that do not hold their own outstanding, mapped per party to the invoice they return."""
-	invoice = qb.DocType("Sales Invoice")
-	rows = (
-		qb.from_(invoice)
-		.select(invoice.customer, invoice.name, invoice.return_against)
-		.where(
-			(invoice.is_return == 1)
-			& (invoice.docstatus == 1)
-			& (invoice.company == company)
-			& (invoice.update_outstanding_for_self == 0)
-			& (invoice.customer.isin(list(parties)))
-		)
-		.run()
-	)
-	returns = {}
-	for customer, name, return_against in rows:
-		returns.setdefault(customer, {})[name] = return_against
-	return returns
-
-
-def get_err_journals(company, to_date):
-	"""The company's exchange rate revaluation and exchange gain or loss journals dated up to to_date."""
-	journal = qb.DocType("Journal Entry")
-	return set(
-		qb.from_(journal)
-		.select(journal.name)
-		.where(
-			(journal.company == company)
-			& (journal.posting_date <= to_date)
-			& (journal.voucher_type.isin(REVALUATION_VOUCHER_TYPES))
-		)
-		.run(pluck=True)
-	)
-
-
-def get_open_vouchers(company, party, to_date, accounts=None, return_entries=None, err_journals=None):
-	"""Return the party's vouchers that the core report lists on to_date, with their amounts.
-
-	A job reads the returns and journals for all its customers at once and passes them in.
-	"""
+def get_open_vouchers(company, party, to_date, accounts=None):
+	"""Return the party's vouchers that the core report lists on to_date, with their amounts."""
 	if accounts is None:
 		accounts = get_receivable_accounts(company)
-	if return_entries is None:
-		return_entries = get_return_map(company, [party]).get(party, {})
-	if err_journals is None:
-		err_journals = get_err_journals(company, to_date)
-	return OpenVouchers(company, party, to_date, accounts, return_entries, err_journals).get_rows()
+	return OpenVouchers(company, party, to_date, accounts).get_rows()
 
 
-def get_closing_entries(company, party, to_date, accounts=None, return_entries=None, err_journals=None):
+def get_closing_entries(company, party, to_date, accounts=None):
 	"""Sum the party's open vouchers per account, one entry per account and currency."""
 	merged = {}
-	for voucher in get_open_vouchers(company, party, to_date, accounts, return_entries, err_journals):
+	for voucher in get_open_vouchers(company, party, to_date, accounts):
 		entry = merged.setdefault(
 			(voucher.account, voucher.account_currency),
 			{
@@ -167,35 +122,22 @@ def get_closing_entries(company, party, to_date, accounts=None, return_entries=N
 
 
 def make_closing_entries(closing_entries, voucher_name, company, closing_date):
-	"""Insert the closing rows in one statement, without document hooks. An account that nets to nothing gets none."""
+	"""Insert the closing rows. An account whose open vouchers net to nothing gets none."""
 	precision = get_currency_precision() or 2
-	timestamp = now()
-	user = frappe.session.user
-	rows = []
 	for values in closing_entries:
 		set_outstanding(values, precision)
 		if not any(values[field] for field in outstanding_fields()):
 			continue
-		values = {
-			**values,
-			"name": make_autoname("hash"),
-			"creation": timestamp,
-			"modified": timestamp,
-			"modified_by": user,
-			"owner": user,
-			"docstatus": 0,
-			"idx": 0,
-			"receivable_closing_voucher": voucher_name,
-			"closing_date": closing_date,
-			"company": company,
-		}
-		rows.append([values[field] for field in row_fields()])
-	if rows:
-		frappe.db.bulk_insert("Receivable Closing Balance", row_fields(), rows)
-
-
-def row_fields():
-	return [*STANDARD_FIELDS, *CLOSING_FIELDS, *PARTY_FIELDS, *balance_fields(), *outstanding_fields()]
+		# the rows are inserted without link checks, which would tell the framework this party type is in use
+		invalidate_distinct_link_doctypes("Receivable Closing Balance", "party_type", PARTY_TYPE)
+		row = frappe.new_doc("Receivable Closing Balance")
+		row.update(values)
+		row.update(
+			{"receivable_closing_voucher": voucher_name, "closing_date": closing_date, "company": company}
+		)
+		row.flags.ignore_permissions = True
+		row.flags.ignore_links = True
+		row.insert()
 
 
 def balance_fields():
@@ -218,24 +160,25 @@ def set_outstanding(values, precision):
 class OpenVouchers:
 	"""One party's vouchers on a date, built from its ledger the way core Accounts Receivable builds them."""
 
-	def __init__(self, company, party, to_date, accounts, return_entries, err_journals):
+	def __init__(self, company, party, to_date, accounts):
 		self.company = company
 		self.party = party
 		self.to_date = to_date
 		self.accounts = accounts
-		self.return_entries = return_entries
-		self.err_journals = err_journals
 		self.precision = get_currency_precision() or 2
 		self.vouchers = {}
+		self.return_entries = {}
 
 	def get_rows(self):
 		entries = self.get_entries()
+		self.return_entries = self.get_return_entries()
 		for ple in entries:
 			self.init_voucher_balance(ple)
 		# initialisation and allocation cannot happen in one loop, as in core
 		for ple in entries:
 			self.update_voucher_balance(ple)
-		return [row for row in self.vouchers.values() if self.is_open(row)]
+		err_journals = self.get_err_journals()
+		return [row for row in self.vouchers.values() if self.is_open(row, err_journals)]
 
 	def get_entries(self):
 		ple = frappe.qb.DocType("Payment Ledger Entry")
@@ -263,6 +206,23 @@ class OpenVouchers:
 		if self.accounts:
 			query = query.where(ple.account.isin(self.accounts))
 		return query
+
+	def get_return_entries(self):
+		"""Credit notes that do not hold their own outstanding, mapped to the invoice they return."""
+		return frappe._dict(
+			frappe.get_all(
+				"Sales Invoice",
+				filters={
+					"is_return": 1,
+					"docstatus": 1,
+					"company": self.company,
+					"update_outstanding_for_self": 0,
+					"customer": self.party,
+				},
+				fields=["name", "return_against"],
+				as_list=1,
+			)
+		)
 
 	def init_voucher_balance(self, ple):
 		key = (ple.account, ple.voucher_type, ple.voucher_no, self.party)
@@ -312,7 +272,26 @@ class OpenVouchers:
 			row.paid -= amount
 			row.paid_in_account_currency -= amount_in_account_currency
 
-	def is_open(self, row):
+	def get_err_journals(self):
+		"""Those of the party's journals that are exchange rate revaluations or exchange gains and losses."""
+		journals = {row.voucher_no for row in self.vouchers.values() if row.voucher_type == "Journal Entry"}
+		found = set()
+		for names in create_batch(sorted(journals), LOOKUP_CHUNK):
+			found.update(
+				frappe.get_all(
+					"Journal Entry",
+					filters={
+						"name": ("in", names),
+						"company": self.company,
+						"posting_date": ("<=", self.to_date),
+						"voucher_type": ("in", REVALUATION_VOUCHER_TYPES),
+					},
+					pluck="name",
+				)
+			)
+		return found
+
+	def is_open(self, row, err_journals):
 		"""Core hides a voucher whose outstanding is nil, to the currency precision."""
 		row.outstanding = flt(row.invoiced - row.paid - row.credit_note, self.precision)
 		row.outstanding_in_account_currency = flt(
@@ -323,5 +302,5 @@ class OpenVouchers:
 		)
 		smallest = 1.0 / 10**self.precision
 		return abs(row.outstanding) >= smallest and (
-			abs(row.outstanding_in_account_currency) >= smallest or row.voucher_no in self.err_journals
+			abs(row.outstanding_in_account_currency) >= smallest or row.voucher_no in err_journals
 		)
