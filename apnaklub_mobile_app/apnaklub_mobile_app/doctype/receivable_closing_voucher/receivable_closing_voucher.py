@@ -7,14 +7,16 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.dynamic_links import invalidate_distinct_link_doctypes
-from frappe.utils import getdate, nowdate
+from frappe.utils import create_batch, getdate, nowdate
 from frappe.utils.background_jobs import is_job_enqueued
 from rq.timeouts import JobTimeoutException
 
 from apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_balance.receivable_closing_balance import (
 	PARTY_TYPE,
 	get_closing_entries,
+	get_err_journals,
 	get_receivable_accounts,
+	get_return_map,
 	make_closing_entries,
 )
 
@@ -22,6 +24,8 @@ VOUCHER = "Receivable Closing Voucher"
 CUSTOMER = "Receivable Closing Customer"
 RUNNING_STATUSES = ("Queued", "In Progress")
 SAVEPOINT = "receivable_closing_customer"
+COMMIT_EVERY = 50  # customers saved together, a crash loses at most this many
+RETURNS_BATCH = 500  # customers whose returns are read in one query
 CUSTOMER_FAILED_TITLE = "Receivable Closing Customer Failed"
 JOB_FAILED_TITLE = "Receivable Closing Job Failed"
 JOB = "apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher.process_closing"
@@ -204,14 +208,16 @@ class ClosingJob:
 		self.started = False
 		self.doc = None
 		self.accounts = []
+		self.err_journals = set()
+		self.completed = []
+		self.failed = []
 
 	def run(self):
 		try:
 			if not self.start():
 				return
 			self.add_customers()
-			for row in self.get_open_customers():
-				self.close_customer(row)
+			self.close_customers()
 			self.finish()
 		except Exception:
 			self.handle_job_failure()
@@ -302,29 +308,68 @@ class ClosingJob:
 			order_by="idx",
 		)
 
-	def close_customer(self, row):
-		"""Write one customer's balances, all or nothing."""
+	def close_customers(self):
+		"""Close the open customers, saving every COMMIT_EVERY of them together."""
+		self.err_journals = get_err_journals(self.doc.company, self.doc.closing_date)
+		for batch in create_batch(self.get_open_customers(), RETURNS_BATCH):
+			returns = get_return_map(self.doc.company, [row.party for row in batch])
+			for row in batch:
+				self.close_customer(row, returns.get(row.party, {}))
+				if len(self.completed) + len(self.failed) >= COMMIT_EVERY:
+					self.save_group()
+		self.save_group()
+
+	def close_customer(self, row, return_entries):
+		"""Write one customer's balances, all or nothing. Its status is saved with its group."""
 		frappe.db.savepoint(SAVEPOINT)
 		try:
-			entries = get_closing_entries(self.doc.company, row.party, self.doc.closing_date, self.accounts)
+			entries = get_closing_entries(
+				self.doc.company,
+				row.party,
+				self.doc.closing_date,
+				self.accounts,
+				return_entries,
+				self.err_journals,
+			)
 			make_closing_entries(entries, self.name, self.doc.company, self.doc.closing_date)
-			self.set_customer_status(row.name, "Completed")
+			self.completed.append(row.name)
 		except JobTimeoutException:
 			raise  # the worker is stopping this job, so the whole job fails instead of one customer
 		except Exception:
 			self.undo_customer()
-			self.set_customer_status(row.name, "Failed")
+			self.failed.append(row.name)
 			self.log_error(CUSTOMER_FAILED_TITLE, row.party)
-		# each customer is saved on its own, so one failing customer does not undo the others
-		frappe.db.commit()  # nosemgrep
 
-	@staticmethod
-	def undo_customer():
-		"""Undo the failed customer's writes. If the savepoint is gone, roll the whole transaction back."""
+	def undo_customer(self):
+		"""Undo the failed customer's writes. If the savepoint is gone, roll the whole transaction back.
+
+		That also undoes the unsaved customers before it, which stay Pending for a retry.
+		"""
 		try:
 			frappe.db.rollback(save_point=SAVEPOINT)
 		except Exception:
 			frappe.db.rollback()
+			self.completed = []
+			self.failed = []
+
+	def save_group(self):
+		"""Save the group's rows and statuses together, so a customer is Completed only once its rows are."""
+		if self.completed:
+			# the rows skip link checks, which would tell the framework this party type is in use: clear its
+			# cache right before they are saved, so a read in between cannot keep it stale
+			invalidate_distinct_link_doctypes("Receivable Closing Balance", "party_type", PARTY_TYPE)
+		for status, names in (("Completed", self.completed), ("Failed", self.failed)):
+			self.set_customer_statuses(names, status)
+		self.completed = []
+		self.failed = []
+		# the group is saved on its own, so one failing customer does not undo the others
+		frappe.db.commit()  # nosemgrep
+
+	@staticmethod
+	def set_customer_statuses(row_names, status):
+		if row_names:
+			customer = frappe.qb.DocType(CUSTOMER)
+			frappe.qb.update(customer).set(customer.status, status).where(customer.name.isin(row_names)).run()
 
 	def finish(self):
 		"""Mark the voucher Completed when every customer is, else Failed."""
@@ -338,10 +383,6 @@ class ClosingJob:
 
 	def set_status(self, status):
 		frappe.db.set_value(VOUCHER, self.name, "status", status)
-
-	@staticmethod
-	def set_customer_status(row_name, status):
-		frappe.db.set_value(CUSTOMER, row_name, "status", status, update_modified=False)
 
 	def log_error(self, title, party=None):
 		context = f"{VOUCHER}: {self.name}\n"

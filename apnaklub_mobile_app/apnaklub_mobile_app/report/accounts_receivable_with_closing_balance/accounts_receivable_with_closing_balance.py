@@ -14,23 +14,26 @@ ledger, including a payment of a closed invoice, which is added to that customer
 then equals core, but once such an invoice is fully paid core no longer lists it, while the closing row still
 counts it in Invoiced and Paid, so those two columns can be higher than core's.
 
-The details of an invoice (due date, Customer LPO, sales team) are read only for the vouchers shown, after the
-ledger is read. The closing rows need none.
+The details of an invoice (due date, Customer LPO, sales team) are read only for the vouchers shown, after
+the ledger is read: Sales Invoice details for Sales Invoice rows and Journal Entry details for Journal Entry
+rows, only when the row has an outstanding. The closing rows need none. The Customer details of the parties
+shown are read in batches, and a report on given parties reads only their returns.
 
 Mirrors ERPNext 14.92.14 ReceivablePayableReport (accounts_receivable.py). These core methods are overridden
-or copied here, or relied on by the closing rows, and test_accounts_receivable_with_closing_balance pins a hash
-of each so an upgrade fails there: get_data, prepare_ple_query, fetch_ple_in_buffered_cursor,
+or copied here, or relied on by the closing rows, and test_accounts_receivable_with_closing_balance pins a
+hash of each so an upgrade fails there: get_data, prepare_ple_query, fetch_ple_in_buffered_cursor,
 get_voucher_balance, set_ageing, append_row, get_invoice_details, get_future_payments, get_return_entries
-(overridden or copied), and update_voucher_balance, init_voucher_balance, build_voucher_dict, build_data,
-prepare_conditions (relied on). append_row blanks Voucher Type and Voucher No of the closing rows after core
-has built them.
+(overridden or copied), get_party_details (its fields are copied), and update_voucher_balance,
+init_voucher_balance, build_voucher_dict, build_data, prepare_conditions, set_party_details,
+set_invoice_details (relied on). append_row blanks Voucher Type and Voucher No of the closing rows after
+core has built them.
 """
 
 from collections import OrderedDict
 
 import frappe
 from erpnext.accounts.report.accounts_receivable.accounts_receivable import ReceivablePayableReport
-from frappe.utils import create_batch, getdate
+from frappe.utils import create_batch, flt, getdate
 
 from apnaklub_mobile_app.apnaklub_mobile_app.report.accounts_receivable_with_closing_balance.closing_balances import (
 	CLOSING_VOUCHER,
@@ -41,6 +44,7 @@ from apnaklub_mobile_app.apnaklub_mobile_app.report.accounts_receivable_with_clo
 
 AMOUNT_FIELDS = ("invoiced", "paid", "credit_note")
 DETAILS_CHUNK = 1000
+PARTY_CHUNK = 500
 
 
 def execute(filters=None):
@@ -76,8 +80,10 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 			self.fetch_ple_in_buffered_cursor()
 		self.keep_parties_together()
 
-		# after the ledger, so only the vouchers shown are looked up
+		# after the ledger, so only the vouchers and parties shown are looked up
+		self.shown_rows = [row for row in self.voucher_balance.values() if self.has_outstanding(row)]
 		self.get_invoice_details()
+		self.get_party_details_in_batches()
 		self.build_delivery_note_map()
 		self.build_data()
 
@@ -182,18 +188,53 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 	# These read less than core reads: only the rows shown, and only after the closing date.
 	# They mirror core v14 (see the module docstring): the drift test fails when core changes.
 
+	def has_outstanding(self, row):
+		"""Whether build_data can show the row: an outstanding that does not round to zero."""
+		minimum = 1.0 / 10**self.currency_precision
+		return (
+			abs(flt(row.invoiced - row.paid - row.credit_note, self.currency_precision)) >= minimum
+			or abs(
+				flt(
+					row.invoiced_in_account_currency
+					- row.paid_in_account_currency
+					- row.credit_note_in_account_currency,
+					self.currency_precision,
+				)
+			)
+			>= minimum
+		)
+
 	def get_invoice_details(self):
 		"""Details of the invoices on the rows shown, read by name. A closing row has none."""
 		self.invoice_details = frappe._dict()
-		names = [
-			row.voucher_no for row in self.voucher_balance.values() if row.voucher_type != CLOSING_VOUCHER
-		]
 		dates = (self.closing_date, self.filters.report_date)
-		for chunk in create_batch(names, DETAILS_CHUNK):
-			invoices = self.get_sales_invoices(chunk, dates)
+		invoices = [row.voucher_no for row in self.shown_rows if row.voucher_type == "Sales Invoice"]
+		for chunk in create_batch(invoices, DETAILS_CHUNK):
+			found = self.get_sales_invoices(chunk, dates)
 			if self.filters.show_sales_person:
-				self.get_sales_team([invoice.name for invoice in invoices])
+				self.get_sales_team([invoice.name for invoice in found])
+		journals = [row.voucher_no for row in self.shown_rows if row.voucher_type == "Journal Entry"]
+		for chunk in create_batch(journals, DETAILS_CHUNK):
 			self.get_journal_entries(chunk, dates)
+
+	def get_party_details_in_batches(self):
+		"""The names, groups and territories of the parties shown, so core finds them without a query each."""
+		if self.account_type != "Receivable":
+			return
+		fields = ["customer_name", "territory", "customer_group", "customer_primary_contact"]
+		if self.filters.get("sales_partner"):
+			fields.append("default_sales_partner")
+		parties = sorted({row.party for row in self.shown_rows})
+		for chunk in create_batch(parties, PARTY_CHUNK):
+			found = {
+				customer.pop("name"): customer
+				for customer in frappe.get_all(
+					"Customer", filters={"name": ("in", chunk)}, fields=["name", *fields]
+				)
+			}
+			# a party not found here is left to core, which looks it up on its own
+			for party, details in found.items():
+				self.party_details[party] = details
 
 	def get_sales_invoices(self, names, dates):
 		invoices = frappe.db.sql(
@@ -257,6 +298,9 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 			"update_outstanding_for_self": 0,
 			"posting_date": (">", self.closing_date),
 		}
+		if self.filters.get("party"):
+			# a return has the customer of its invoice, so the others are never read
+			filters["customer"] = ("in", self.filters.party)
 		or_filters = {}
 		for party_type in self.party_type:
 			party_field = frappe.scrub(party_type)
