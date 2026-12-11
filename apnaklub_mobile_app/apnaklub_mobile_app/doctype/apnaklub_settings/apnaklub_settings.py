@@ -9,6 +9,11 @@ CLOSING_MODULE = "apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_clo
 
 class ApnaklubSettings(Document):
 	def on_update(self):
-		if self.has_value_changed("use_receivable_closing_in_ar_report") and self.use_receivable_closing_in_ar_report:
+		ticked = [
+			field
+			for field in ("use_monthly_receivable_closing", "use_yearly_receivable_closing")
+			if self.has_value_changed(field) and self.get(field)
+		]
+		if ticked:
 			# the closings are built in the background, the settings save is not held up by them
 			frappe.enqueue(f"{CLOSING_MODULE}.create_monthly_closings", queue="long", enqueue_after_commit=True)

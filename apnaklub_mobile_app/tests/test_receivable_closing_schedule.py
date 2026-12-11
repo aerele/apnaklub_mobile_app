@@ -26,7 +26,7 @@ from apnaklub_mobile_app.tests.receivable_closing_utils import (
 	make_period_closing,
 )
 
-SETTING = "use_receivable_closing_in_ar_report"
+SETTINGS = ("use_monthly_receivable_closing", "use_yearly_receivable_closing")
 MODULE = "apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher"
 TODAY = "2016-08-10"
 
@@ -44,8 +44,9 @@ def closings():
 	]
 
 
-def restore_setting(value):
-	frappe.db.set_single_value("Apnaklub Settings", SETTING, value)
+def restore_setting(values):
+	for field, value in zip(SETTINGS, values):
+		frappe.db.set_single_value("Apnaklub Settings", field, value)
 	# tearDown commits what a test changed, so the old value is committed too
 	frappe.db.commit()  # nosemgrep
 
@@ -57,9 +58,10 @@ class TestReceivableClosingSchedule(ReceivableClosingTestCase):
 		self.addCleanup(patcher.stop)
 		self.set_enabled(1)
 
-	def set_enabled(self, value):
-		saved = frappe.db.get_single_value("Apnaklub Settings", SETTING)
-		frappe.db.set_single_value("Apnaklub Settings", SETTING, value)
+	def set_enabled(self, monthly, yearly=None):
+		saved = [frappe.db.get_single_value("Apnaklub Settings", field) for field in SETTINGS]
+		for field, value in zip(SETTINGS, (monthly, monthly if yearly is None else yearly)):
+			frappe.db.set_single_value("Apnaklub Settings", field, value)
 		self.addCleanup(restore_setting, saved)
 
 	def run_chain(self, start):
@@ -177,10 +179,36 @@ class TestReceivableClosingSchedule(ReceivableClosingTestCase):
 		self.assertEqual(closings(), [])
 
 		settings = frappe.get_single("Apnaklub Settings")
-		settings.use_receivable_closing_in_ar_report = 1
+		settings.use_monthly_receivable_closing = 1
+		settings.use_yearly_receivable_closing = 1
 		with patch("frappe.enqueue") as enqueue:
 			settings.save()
 		enqueue.assert_called_once()
 		self.assertTrue(enqueue.call_args.args[0].endswith(".create_monthly_closings"))
 		self.run_chain(create_monthly_closings)
 		self.assertEqual([row[:2] for row in closings()][:2], [("2016-03-31", "Yearly"), ("2016-04-30", "Monthly")])
+
+	def test_monthly_only_closes_every_month_from_the_first_entry_and_no_year(self):
+		(customer,) = self.make_customers(1)
+		make_invoice(customer, 100, "2016-01-10")
+		self.set_enabled(1, 0)
+		due = get_due_closings(COMPANY)
+		self.assertEqual({row[1] for row in due}, {"Monthly"})
+		self.assertEqual((due[0][0], due[-1][0]), (getdate("2016-01-31"), getdate("2016-07-31")))
+		self.assertEqual(len(due), 7)
+
+	def test_yearly_only_closes_each_ended_year_and_no_month(self):
+		(customer,) = self.make_customers(1)
+		make_invoice(customer, 100, "2016-01-10")
+		self.set_enabled(0, 1)
+		self.assertEqual(get_due_closings(COMPANY), [(getdate("2016-03-31"), "Yearly", FY1)])
+		pcv = make_period_closing(FY1, "2016-03-31")
+		with patch(f"{MODULE}.frappe.enqueue") as enqueue:
+			on_period_closing_submit(pcv)
+		enqueue.assert_called_once()
+
+		self.set_enabled(1, 0)
+		with patch(f"{MODULE}.frappe.enqueue") as enqueue:
+			on_period_closing_submit(pcv)
+		enqueue.assert_not_called()
+

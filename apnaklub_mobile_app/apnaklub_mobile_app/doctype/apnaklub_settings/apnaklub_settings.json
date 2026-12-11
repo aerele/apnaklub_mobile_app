@@ -11,7 +11,8 @@
   "create_dn_and_si_in_background",
   "warehouse_email",
   "receivable_closing_section",
-  "use_receivable_closing_in_ar_report"
+  "use_monthly_receivable_closing",
+  "use_yearly_receivable_closing"
  ],
  "fields": [
   {
@@ -44,16 +45,23 @@
   },
   {
    "default": "0",
-   "fieldname": "use_receivable_closing_in_ar_report",
+   "fieldname": "use_monthly_receivable_closing",
    "fieldtype": "Check",
-   "label": "Use Receivable Closing in AR Report",
-   "description": "Accounts Receivable with Closing Balance starts from the latest completed Receivable Closing Voucher on or before its date. Ticking this makes the closings in the background: one for every ended fiscal year, then one for every month end after it, and from then on one each month and one when a Period Closing Voucher is submitted."
+   "label": "Use Monthly Receivable Closing",
+   "description": "Make a Receivable Closing Voucher for every month end, in the background, and start Accounts Receivable with Closing Balance from the nearest one. When Fiscal Year closings are on too, the months start after the last ended fiscal year; otherwise from the first month with entries."
+  },
+  {
+   "default": "0",
+   "fieldname": "use_yearly_receivable_closing",
+   "fieldtype": "Check",
+   "label": "Use Fiscal Year Receivable Closing",
+   "description": "Make a Receivable Closing Voucher for every ended fiscal year (also when its Period Closing Voucher is submitted), in the background. With both unticked the report reads the whole ledger, as the core Accounts Receivable does."
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-11 15:43:14.000000",
+ "modified": "2026-12-11 16:18:07.000000",
  "modified_by": "Administrator",
  "module": "Apnaklub Mobile App",
  "name": "Apnaklub Settings",

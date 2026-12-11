@@ -24,6 +24,7 @@ from apnaklub_mobile_app.apnaklub_mobile_app.report.accounts_receivable_with_clo
 	REPORT_ARGS,
 	ClosingReceivablePayableReport,
 	get_applicable_closing,
+	use_closing,
 )
 
 COMPANY = "_ARC Test Co"
@@ -39,7 +40,7 @@ GROUP, CHILD_GROUP = "_ARC Group", "_ARC Group Child"
 TERRITORY, CHILD_TERRITORY = "_ARC Territory", "_ARC Territory Child"
 TERMS = "_ARC Terms"
 PARTNER = "_ARC Partner"
-SETTING = "use_receivable_closing_in_ar_report"
+SETTINGS = ("use_monthly_receivable_closing", "use_yearly_receivable_closing")
 RCV, RCB = "Receivable Closing Voucher", "Receivable Closing Balance"
 TRANSACTIONS = {
 	"Payment Ledger Entry": [],
@@ -71,7 +72,7 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 		frappe.db.commit()  # nosemgrep
 
 	def setUp(self):
-		self.saved_setting = frappe.db.get_single_value("Apnaklub Settings", SETTING)
+		self.saved_setting = [frappe.db.get_single_value("Apnaklub Settings", field) for field in SETTINGS]
 		self.set_setting(1)
 
 	def tearDown(self):
@@ -271,19 +272,30 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 		self.assertFalse(frappe.db.exists(RCB, {"receivable_closing_voucher": second.name}))
 		self.assert_equal_to_core(report_date="2015-10-20")
 
-	def test_the_closing_balance_option_picks_monthly_or_yearly_closings(self):
+	def test_the_ticked_closing_types_pick_the_closing_and_none_gives_core(self):
 		self.make_documents()
 		yearly = self.close("2016-03-31", closing_type="Yearly", fiscal_year=FY1)
 		monthly = self.close("2016-04-30")
 		make_payment(make_invoice(make_customers(1, start=40)[0], 80, "2016-05-02"), "2016-05-05", 30)
 
-		for closing_balance, expected in (("Monthly", monthly), ("Yearly", yearly), (None, monthly)):
-			with self.subTest(closing_balance=closing_balance):
-				filters = frappe._dict(self.filters("2016-05-10", closing_balance=closing_balance))
-				self.assertEqual(get_applicable_closing(filters).name, expected.name)
-				self.assert_equal_to_core(report_date="2016-05-10", closing_balance=closing_balance)
-		# before any Yearly closing, the Yearly option reads the whole ledger
-		self.assertIsNone(get_applicable_closing(frappe._dict(self.filters("2016-03-30", closing_balance="Yearly"))))
+		for (ticked_monthly, ticked_yearly), expected in (
+			((1, 1), monthly),
+			((1, 0), monthly),
+			((0, 1), yearly),
+			((0, 0), None),
+		):
+			with self.subTest(monthly=ticked_monthly, yearly=ticked_yearly):
+				self.set_setting(ticked_monthly, ticked_yearly)
+				filters = frappe._dict(self.filters("2016-05-10"))
+				self.assertEqual(use_closing(filters), expected is not None)
+				closing = get_applicable_closing(filters)
+				self.assertEqual(closing and closing.name, expected and expected.name)
+				self.assertEqual(
+					sorted_rows(execute(self.filters("2016-05-10"))), sorted_rows(core_execute(self.filters("2016-05-10")))
+				)
+		# with both ticked, a date before the months start uses the fiscal year end
+		self.set_setting(1)
+		self.assertEqual(get_applicable_closing(frappe._dict(self.filters("2016-04-20"))).name, yearly.name)
 
 	def make_documents(self):
 		"""Open, partly paid, settled, returned and credit-note customers, before and after 2015-06-30."""
@@ -386,8 +398,12 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 			**extra,
 		}
 
-	def set_setting(self, value):
-		frappe.db.set_single_value("Apnaklub Settings", SETTING, value)
+	def set_setting(self, monthly, yearly=None):
+		"""Tick or untick the closing types; one value sets both."""
+		if isinstance(monthly, list):
+			monthly, yearly = monthly
+		for field, value in zip(SETTINGS, (monthly, monthly if yearly is None else yearly)):
+			frappe.db.set_single_value("Apnaklub Settings", field, value)
 		# the report reads the setting in a fresh transaction
 		frappe.db.commit()  # nosemgrep
 

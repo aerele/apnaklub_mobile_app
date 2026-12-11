@@ -16,13 +16,4 @@ frappe.query_reports["Accounts Receivable with Closing Balance"] = Object.assign
 	}
 );
 
-// which closings the report may start from: Monthly uses the nearest closing, Yearly only fiscal year ends
-frappe.query_reports["Accounts Receivable with Closing Balance"].filters.splice(1, 0, {
-	fieldname: "closing_balance",
-	label: __("Closing Balance"),
-	fieldtype: "Select",
-	options: ["Monthly", "Yearly"],
-	default: "Monthly",
-});
-
-erpnext.utils.add_dimensions("Accounts Receivable with Closing Balance", 10);
+erpnext.utils.add_dimensions("Accounts Receivable with Closing Balance", 9);
