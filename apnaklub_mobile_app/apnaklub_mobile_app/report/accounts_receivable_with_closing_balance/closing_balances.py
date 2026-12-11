@@ -1,7 +1,11 @@
 # Copyright (c) 2026, Nirali Satapara and contributors
 # For license information, please see license.txt
 
-"""What the Accounts Receivable with Closing Balance report reads from the closings."""
+"""What the Accounts Receivable with Closing Balance report reads from the closings.
+
+A closing holds the balance as at its closing date and nothing dated after it, so the report reads the
+ledger after the closing date itself.
+"""
 
 import frappe
 from erpnext.accounts.doctype.accounting_dimension.accounting_dimension import get_accounting_dimensions

@@ -102,18 +102,20 @@ frappe.query_reports["Sales Order Reservation Status"] = {
 // the same limit as MAX_ORDERS_PER_CLOSE in the report's .py
 apnaklub.so_reservation.MAX_ORDERS = 200;
 
-// The Show Items button: filled dark with light text; white with a dark border and dark text on hover and on
-// keyboard focus (:focus-visible, so it does not stay white after the items dialog returns focus to it).
-// Theme tokens (--fg-color, --text-color) keep it readable in dark mode; the rule is added once per page load
+// The Show Items button: white with a dark border and dark text, short enough to fit inside a table row;
+// light grey on hover and on keyboard focus
+// (:focus-visible, so it does not stay grey after the items dialog returns focus to it).
+// Theme tokens (--fg-color, --text-color, --control-bg) keep it readable in dark mode; the rule is added once
+// per page load
 apnaklub.so_reservation.add_button_style = function () {
 	if (document.getElementById("so-show-items-style")) {
 		return;
 	}
 	$("<style id='so-show-items-style'>")
 		.text(
-			".btn.so-show-items { background-color: var(--text-color); color: var(--fg-color);" +
-				" border: 1px solid var(--text-color); }" +
-				" .btn.so-show-items:hover, .btn.so-show-items:focus-visible { background-color: var(--fg-color);" +
+			".btn.so-show-items { background-color: var(--fg-color); color: var(--text-color);" +
+				" border: 1px solid var(--text-color); padding: 0 8px; line-height: 20px; }" +
+				" .btn.so-show-items:hover, .btn.so-show-items:focus-visible { background-color: var(--control-bg);" +
 				" color: var(--text-color); }"
 		)
 		.appendTo("head");

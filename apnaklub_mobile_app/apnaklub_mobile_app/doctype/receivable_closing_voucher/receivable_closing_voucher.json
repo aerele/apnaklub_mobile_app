@@ -10,7 +10,6 @@
   "company",
   "fiscal_year",
   "closing_date",
-  "payments_up_to",
   "status_section",
   "status",
   "customers",
@@ -54,13 +53,6 @@
    "read_only": 1,
    "fetch_from": "fiscal_year.year_end_date",
    "in_list_view": 1
-  },
-  {
-   "fieldname": "payments_up_to",
-   "fieldtype": "Datetime",
-   "label": "Payments Up To",
-   "read_only": 1,
-   "no_copy": 1
   },
   {
    "fieldname": "status_section",
@@ -108,7 +100,7 @@
    "link_fieldname": "reference_name"
   }
  ],
- "modified": "2026-12-09 18:00:00.000000",
+ "modified": "2026-12-11 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Apnaklub Mobile App",
  "name": "Receivable Closing Voucher",

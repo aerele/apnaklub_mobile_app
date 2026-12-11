@@ -7,7 +7,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.dynamic_links import invalidate_distinct_link_doctypes
-from frappe.utils import add_to_date, getdate, now_datetime, nowdate
+from frappe.utils import getdate, nowdate
 from frappe.utils.background_jobs import is_job_enqueued
 from rq.timeouts import JobTimeoutException
 
@@ -24,8 +24,6 @@ RUNNING_STATUSES = ("Queued", "In Progress")
 SAVEPOINT = "receivable_closing_customer"
 CUSTOMER_FAILED_TITLE = "Receivable Closing Customer Failed"
 JOB_FAILED_TITLE = "Receivable Closing Job Failed"
-# an entry saved just before the run may still be uncommitted, and the report reads what is created after the cutoff
-CUTOFF_MARGIN_MINUTES = 10
 JOB = "apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher.process_closing"
 
 
@@ -47,9 +45,7 @@ class ReceivableClosingVoucher(Document):
 
 	def on_submit(self):
 		self.db_set("status", "Queued")
-		# the patch of existing years runs each closing itself, so a huge ledger never waits in a queue
-		if not self.flags.skip_enqueue:
-			enqueue_closing(self.name)
+		enqueue_closing(self.name)
 
 	def before_cancel(self):
 		self.validate_job_is_not_running()
@@ -255,16 +251,10 @@ class ClosingJob:
 		self.doc = frappe.get_doc(VOUCHER, self.name)
 		self.accounts = get_receivable_accounts(self.doc.company)
 		self.doc.db_set("status", "In Progress")
-		self.set_cutoff()
-		# other workers must see the In Progress lock and the cutoff before customers are closed
+		# other workers must see the In Progress lock before customers are closed
 		frappe.db.commit()  # nosemgrep
 		self.started = True
 		return True
-
-	def set_cutoff(self):
-		"""Fix the cutoff on the first start. Retry keeps it, so every customer is closed up to the same moment."""
-		if not self.doc.payments_up_to:
-			self.doc.db_set("payments_up_to", add_to_date(now_datetime(), minutes=-CUTOFF_MARGIN_MINUTES))
 
 	def add_customers(self):
 		"""On the first run, list the customers to close: those with any ledger entry up to the closing date."""
@@ -316,9 +306,7 @@ class ClosingJob:
 		"""Write one customer's balances, all or nothing."""
 		frappe.db.savepoint(SAVEPOINT)
 		try:
-			entries = get_closing_entries(
-				self.doc.company, row.party, self.doc.closing_date, self.accounts, self.doc.payments_up_to
-			)
+			entries = get_closing_entries(self.doc.company, row.party, self.doc.closing_date, self.accounts)
 			make_closing_entries(entries, self.name, self.doc.company, self.doc.closing_date)
 			self.set_customer_status(row.name, "Completed")
 		except JobTimeoutException:

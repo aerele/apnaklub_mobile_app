@@ -1,17 +1,13 @@
 """Receivable Closing Balance figures: equal to the core Accounts Receivable report, in any closing order."""
 
-from contextlib import nullcontext
-from unittest.mock import patch
-
 import frappe
 from erpnext.accounts.report.accounts_receivable.accounts_receivable import execute as core_receivable
-from frappe.utils import flt, getdate, now_datetime, nowdate
+from frappe.utils import flt, getdate, nowdate
 
 from apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_balance.receivable_closing_balance import (
 	get_open_vouchers,
 )
 from apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher import (
-	ClosingJob,
 	process_closing,
 )
 from apnaklub_mobile_app.apnaklub_mobile_app.report.accounts_receivable_with_closing_balance.accounts_receivable_with_closing_balance import (
@@ -209,18 +205,14 @@ class TestReceivableClosingBalances(ReceivableClosingTestCase):
 			self.assertEqual(closing_totals(closing.name), core_totals(end), end)
 		self.assertEqual(closing_totals(closings[2].name)[(first_customer, DEBTORS)]["outstanding"], 70)
 
-	def close(self, fiscal_year, payments_up_to=None):
-		"""Run a closing. Without payments_up_to it runs with no cutoff, as one made before the field existed."""
+	def close(self, fiscal_year):
+		"""Run a closing."""
 		closing = make_closing(fiscal_year)
-		if payments_up_to:
-			frappe.db.set_value(RCV, closing.name, "payments_up_to", payments_up_to)
-			frappe.db.commit()
-		with nullcontext() if payments_up_to else patch.object(ClosingJob, "set_cutoff", lambda job: None):
-			process_closing(closing.name)
+		process_closing(closing.name)
 		self.assertEqual(frappe.db.get_value(RCV, closing.name, "status"), "Completed")
 		return closing
 
-	def test_payments_made_before_the_closing_run_are_inside_the_closing(self):
+	def test_payments_dated_after_the_year_end_are_not_in_the_closing(self):
 		customer, new_customer = self.make_customers(2)
 		first = make_invoice(customer, 10000, "2015-06-01")
 		second = make_invoice(customer, 5000, "2015-06-02")
@@ -229,79 +221,85 @@ class TestReceivableClosingBalances(ReceivableClosingTestCase):
 		# a new year invoice and its payment are not part of the closed year
 		new_invoice = make_invoice(new_customer, 3000, "2016-04-02")
 		make_payment(new_invoice, "2016-04-09", 1000)
-		cutoff = now_datetime()
-		closing = self.close(FY1, cutoff)
+		closing = self.close(FY1)
 
 		totals = closing_totals(closing.name)
 		self.assertEqual(list(totals), [(customer, DEBTORS)])
 		self.assertEqual(
 			main_figures(totals[(customer, DEBTORS)]),
-			{"invoiced": 5000, "paid": 2000, "credit_note": 0, "outstanding": 3000},
+			{"invoiced": 15000, "paid": 0, "credit_note": 0, "outstanding": 15000},
 		)
-		vouchers = get_open_vouchers(COMPANY, customer, getdate(FY1_END), cutoff=cutoff)
-		self.assertEqual([row.voucher_no for row in vouchers], [second.name])
-		self.assertEqual(report_by_party(), core_by_party())
+		vouchers = get_open_vouchers(COMPANY, customer, getdate(FY1_END))
+		self.assertCountEqual([row.voucher_no for row in vouchers], [first.name, second.name])
+		# core hides the paid invoice, the closing row keeps it, so only the outstanding is the same
+		report, core = report_by_party(), core_by_party()
+		self.assertEqual(outstanding_only(report), outstanding_only(core))
+		self.assertEqual(report[customer]["outstanding"], 3000)
 
-	def test_payment_made_after_the_cutoff_is_read_by_the_report(self):
+	def test_closing_run_after_a_payment_of_a_closed_invoice_stores_the_year_end_outstanding(self):
 		(customer,) = self.make_customers(1)
 		invoice = make_invoice(customer, 10000, "2015-06-01")
 		make_payment(invoice, "2016-04-05", 1000)
-		cutoff = now_datetime()
-		late = make_payment(invoice, "2016-04-06", 4000)
-		self.assertGreater(frappe.db.get_value("Payment Entry", late.name, "creation"), cutoff)
-		closing = self.close(FY1, cutoff)
+		make_payment(invoice, "2016-04-06", 4000)
+		closing = self.close(FY1)
 
 		self.assertEqual(
 			main_figures(closing_totals(closing.name)[(customer, DEBTORS)]),
-			{"invoiced": 10000, "paid": 1000, "credit_note": 0, "outstanding": 9000},
+			{"invoiced": 10000, "paid": 0, "credit_note": 0, "outstanding": 10000},
 		)
+		# after the payments the report reads them from the ledger: equal to core
 		report = report_by_party()
 		self.assertEqual(report, core_by_party())
 		self.assertEqual(report[customer]["paid"], 5000)
+		# between the year end and the first payment nothing is paid yet
+		self.assertEqual(report_by_party("2016-04-04"), core_by_party("2016-04-04"))
+		self.assertEqual(report_by_party("2016-04-04")[customer]["outstanding"], 10000)
+		# inside the closed year the stored closing figures are shown
+		self.assertEqual(report_by_party(FY1_END)[customer]["outstanding"], 10000)
 
-	def test_payment_cancelled_after_the_cutoff_is_taken_out_of_the_report(self):
+	def test_payment_cancelled_after_the_closing_leaves_the_report_equal_to_core(self):
 		partly, fully = self.make_customers(2)
 		part_invoice = make_invoice(partly, 10000, "2015-06-01")
 		part_payment = make_payment(part_invoice, "2016-04-05", 4000)
 		full_invoice = make_invoice(fully, 6000, "2015-06-01")
 		make_invoice(fully, 100, "2015-06-02")
 		full_payment = make_payment(full_invoice, "2016-04-06")
-		closing = self.close(FY1, now_datetime())
+		closing = self.close(FY1)
 		totals = closing_totals(closing.name)
-		self.assertEqual(totals[(partly, DEBTORS)]["paid"], 4000)
-		self.assertEqual(totals[(fully, DEBTORS)]["invoiced"], 100)
-		self.assertEqual(report_by_party(), core_by_party())
+		self.assertEqual(totals[(partly, DEBTORS)]["paid"], 0)
+		self.assertEqual(totals[(fully, DEBTORS)]["invoiced"], 6100)
+		self.assertEqual(outstanding_only(report_by_party()), outstanding_only(core_by_party()))
 
 		part_payment.cancel()
 		full_payment.cancel()
 		report, core = report_by_party(), core_by_party()
-		self.assertEqual(report[partly], core[partly])
-		# the settled invoice is not in the closing to come back as a row, but the balance is right
-		self.assertEqual(report[fully]["outstanding"], core[fully]["outstanding"])
+		self.assertEqual(report, core)
 		self.assertEqual(core[fully]["outstanding"], 6100)
 
-	def test_credit_note_in_the_window_lands_in_the_credit_note_column(self):
+	def test_credit_note_dated_after_the_year_end_is_not_in_the_closing(self):
 		(customer,) = self.make_customers(1)
 		invoice = make_invoice(customer, 10000, "2015-06-01")
 		make_return(invoice, 200, "2016-04-10")
-		closing = self.close(FY1, now_datetime())
+		closing = self.close(FY1)
 
 		self.assertEqual(
 			main_figures(closing_totals(closing.name)[(customer, DEBTORS)]),
-			{"invoiced": 10000, "paid": 0, "credit_note": 200, "outstanding": 9800},
+			{"invoiced": 10000, "paid": 0, "credit_note": 0, "outstanding": 10000},
 		)
-		self.assertEqual(report_by_party(), core_by_party())
+		report = report_by_party()
+		self.assertEqual(report, core_by_party())
+		self.assertEqual(report[customer]["credit_note"], 200)
 
 	def test_payment_split_between_an_old_and_a_new_invoice_closes_only_the_old_part(self):
 		(customer,) = self.make_customers(1)
 		old_invoice = make_invoice(customer, 10000, "2015-06-01")
 		new_invoice = make_invoice(customer, 4000, "2016-04-02")
 		make_split_payment([(old_invoice, 3000), (new_invoice, 2000)], "2016-04-07")
-		closing = self.close(FY1, now_datetime())
+		closing = self.close(FY1)
 
 		self.assertEqual(
 			main_figures(closing_totals(closing.name)[(customer, DEBTORS)]),
-			{"invoiced": 10000, "paid": 3000, "credit_note": 0, "outstanding": 7000},
+			{"invoiced": 10000, "paid": 0, "credit_note": 0, "outstanding": 10000},
 		)
 		report = report_by_party()
 		self.assertEqual(report, core_by_party())
@@ -315,7 +313,7 @@ class TestReceivableClosingBalances(ReceivableClosingTestCase):
 		frappe.db.set_value(
 			"Payment Ledger Entry", {"voucher_no": payment.name}, "account", DEBTORS_2, update_modified=False
 		)
-		closing = self.close(FY1, now_datetime())
+		closing = self.close(FY1)
 
 		# core keeps the payment apart from an invoice on another account, so the closing leaves it out too
 		self.assertEqual(
@@ -325,19 +323,6 @@ class TestReceivableClosingBalances(ReceivableClosingTestCase):
 		report = report_by_party()
 		self.assertEqual(report, core_by_party())
 		self.assertEqual(report[customer]["outstanding"], 6000)
-
-	def test_closing_without_a_cutoff_reads_the_payments_after_the_year_end_as_before(self):
-		(customer,) = self.make_customers(1)
-		invoice = make_invoice(customer, 10000, "2015-06-01")
-		make_payment(invoice, "2016-04-05", 4000)
-		closing = self.close(FY1)
-
-		self.assertIsNone(frappe.db.get_value(RCV, closing.name, "payments_up_to"))
-		self.assertEqual(
-			main_figures(closing_totals(closing.name)[(customer, DEBTORS)]),
-			{"invoiced": 10000, "paid": 0, "credit_note": 0, "outstanding": 10000},
-		)
-		self.assertEqual(report_by_party(), core_by_party())
 
 	def make_year_one_documents(self, customers):
 		"""One customer per case. Returns the customers whose settled invoices core no longer shows."""
@@ -416,6 +401,10 @@ def closing_totals(voucher_name):
 
 def main_figures(values):
 	return {field: values[field] for field in MAIN_FIELDS}
+
+
+def outstanding_only(totals):
+	return {party: values["outstanding"] for party, values in totals.items()}
 
 
 def sum_by_party(rows):

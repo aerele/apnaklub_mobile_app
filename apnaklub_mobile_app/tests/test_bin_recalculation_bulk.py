@@ -93,6 +93,8 @@ class TestEligibleBins(FrappeTestCase):
 		if len(reserved) < 3:
 			raise SkipTest("test site needs three Bins with reserved qty")
 		unreserved = frappe.db.get_value("Bin", {"reserved_qty": 0})
+		if not unreserved:
+			raise SkipTest("test site needs a Bin without reserved qty")
 		frappe.db.set_value("Bin", reserved[0], "reserved_qty", 0)
 		frappe.db.set_value("Bin", unreserved, "reserved_qty", 5)
 		expected = frappe.db.sql_list("select name from tabBin where reserved_qty > 0 order by name")
@@ -206,18 +208,16 @@ class TestStartAndInfo(BulkTestCase):
 		with mock.patch.object(bulk, "get_jobs", return_value={}):
 			self.start().assert_called_once()
 
-	def test_info_counts_eligible_bins_and_failed_reposts(self):
+	def test_info_counts_only_the_eligible_bins(self):
 		item, warehouse = frappe.db.get_value("Bin", {}, ["item_code", "warehouse"])
-		before = get_bin_recalculation_info()
-		queued_repost(item, warehouse, status="Failed")
-		queued_repost(item, warehouse, status="Failed", docstatus=0)
-		after = get_bin_recalculation_info()
+		queued_repost(
+			item, warehouse, status="Failed"
+		)  # failed reposts are no longer counted or warned about
+		info = get_bin_recalculation_info()
 
 		self.assertEqual(
-			before["eligible"], frappe.db.sql("select count(*) from tabBin where reserved_qty > 0")[0][0]
+			info, {"eligible": frappe.db.sql("select count(*) from tabBin where reserved_qty > 0")[0][0]}
 		)
-		self.assertEqual(after["failed_reposts"], before["failed_reposts"] + 1)
-		self.assertEqual(after["eligible"], before["eligible"])
 
 	def test_only_system_manager_may_start_or_ask(self):
 		"""frappe.only_for does nothing while frappe.flags.in_test is set, so clear the flag."""

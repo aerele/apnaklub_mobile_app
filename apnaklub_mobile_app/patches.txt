@@ -1,4 +1,5 @@
 [pre_model_sync]
 
 [post_model_sync]
-apnaklub_mobile_app.patches.v14_0.create_receivable_closing_for_period_closings
+apnaklub_mobile_app.patches.v14_0.delete_receivable_closings
+apnaklub_mobile_app.patches.v14_0.enable_prepared_reports

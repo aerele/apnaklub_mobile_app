@@ -49,10 +49,7 @@ def start_bin_recalculation():
 def get_bin_recalculation_info():
 	"""Return the numbers shown in the confirmation dialog."""
 	frappe.only_for("System Manager")
-	return {
-		"eligible": frappe.db.count("Bin", {"reserved_qty": (">", 0)}),
-		"failed_reposts": frappe.db.count("Repost Item Valuation", {"docstatus": 1, "status": "Failed"}),
-	}
+	return {"eligible": frappe.db.count("Bin", {"reserved_qty": (">", 0)})}
 
 
 def enqueue_part(part, after, fails_in_row):
