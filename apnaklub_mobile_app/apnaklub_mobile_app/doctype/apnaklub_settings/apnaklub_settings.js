@@ -33,20 +33,13 @@ apnaklub.bin_recalculation.confirm = function () {
 	});
 };
 
-apnaklub.bin_recalculation.get_message = function ({ eligible, failed_reposts }) {
+apnaklub.bin_recalculation.get_message = function ({ eligible }) {
 	const lines = [
 		__("This will recalculate the stock quantities of {0} Bins that have reserved stock.", [
 			format_number(cint(eligible), null, 0),
 		]),
 		__("It runs in the background and may take a few minutes. Do you want to continue?"),
 	];
-	if (cint(failed_reposts) > 0) {
-		lines.push(
-			__("{0} stock repost(s) have failed; fix them first or the actual quantities may be wrong.", [
-				format_number(cint(failed_reposts), null, 0),
-			])
-		);
-	}
 	return lines.join("<br><br>");
 };
 
