@@ -85,6 +85,26 @@ def make_closing(fiscal_year=FY1):
 	return doc
 
 
+def make_balance_row(closing, customer, account=DEBTORS, outstanding=1):
+	"""Insert a closing balance row by hand, such as one that makes the job's own row for it fail."""
+	row = frappe.new_doc(RCB)
+	row.update(
+		{
+			"receivable_closing_voucher": closing.name,
+			"closing_date": closing.closing_date,
+			"company": COMPANY,
+			"party_type": "Customer",
+			"party": customer,
+			"account": account,
+			"account_currency": "INR",
+			"outstanding": outstanding,
+		}
+	)
+	row.flags.ignore_permissions = row.flags.ignore_links = True
+	row.insert()
+	return row.name
+
+
 def make_company():
 	if frappe.db.exists("Company", COMPANY):
 		return

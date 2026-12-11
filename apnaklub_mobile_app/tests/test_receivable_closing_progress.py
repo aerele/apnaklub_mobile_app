@@ -14,6 +14,7 @@ from apnaklub_mobile_app.tests.receivable_closing_utils import (
 	RCV,
 	ReceivableClosingTestCase,
 	clear_queued_jobs,
+	make_balance_row,
 	make_closing,
 	make_invoice,
 )
@@ -29,7 +30,7 @@ class TestReceivableClosingProgress(ReceivableClosingTestCase):
 		failing = customers[-1]
 		make_invoice(failing, 40, "2015-06-02", account=DEBTORS_2)
 		closing = make_closing()
-		conflict = self.make_conflicting_row(closing, failing)
+		conflict = make_balance_row(closing, failing, DEBTORS_2)
 
 		process_closing(closing.name)
 
@@ -58,25 +59,6 @@ class TestReceivableClosingProgress(ReceivableClosingTestCase):
 		# the finished customers were not run again: their rows are the same ones
 		self.assertEqual(self.balance_rows(closing, *customers[:-1]), done_rows)
 		self.assertEqual(self.outstanding_by_account(closing, failing), {DEBTORS: 100.0, DEBTORS_2: 40.0})
-
-	def make_conflicting_row(self, closing, customer, account=DEBTORS_2):
-		"""Insert the row the job will want for the customer's second account, so its insert fails."""
-		row = frappe.new_doc(RCB)
-		row.update(
-			{
-				"receivable_closing_voucher": closing.name,
-				"closing_date": closing.closing_date,
-				"company": COMPANY,
-				"party_type": "Customer",
-				"party": customer,
-				"account": account,
-				"account_currency": "INR",
-				"outstanding": 1,
-			}
-		)
-		row.flags.ignore_permissions = row.flags.ignore_links = True
-		row.insert()
-		return row.name
 
 	def balance_rows(self, closing, *customers):
 		return sorted(
