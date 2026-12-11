@@ -17,8 +17,13 @@ DATE_FILTERS = ("from_date", "to_date")
 MAX_ORDERS_PER_CLOSE = 200  # keeps one request short; the report JS shows the same limit
 BACKGROUND_CLOSE_ABOVE = 5  # more eligible orders than this are closed by a background job
 # Background closes up to this many orders use the "default" queue (300 s job timeout, so about 6 s per order);
-# larger ones use "long" (1500 s). Small batches then do not wait behind long jobs such as stock reposts.
+# larger ones use "long" with an hour (about 18 s per order at the 200 limit). Small batches then do not wait
+# behind long jobs such as stock reposts.
 LONG_QUEUE_ABOVE = 50
+CLOSE_TIMEOUTS = {"default": 300, "long": 3600}
+# The background job saves after every this many orders, so a later failure or timeout keeps what was closed.
+# (The in-request path takes at most BACKGROUND_CLOSE_ABOVE orders: one batch, saved when the request ends.)
+CLOSE_BATCH_SIZE = 100
 CLOSE_SAVEPOINT = "so_reservation_close"
 
 
@@ -350,9 +355,11 @@ def close_sales_orders(names):
 		# enqueue_after_commit holds the job back until the request's transaction is committed
 		# (database.py commit() -> enqueue_jobs_after_commit()), so the worker never starts early and a
 		# failed request (rolled back) enqueues nothing.
+		queue = get_close_queue(len(names))
 		frappe.enqueue(
 			f"{__name__}.close_orders_in_background",
-			queue=get_close_queue(len(names)),
+			queue=queue,
+			timeout=CLOSE_TIMEOUTS[queue],
 			names=names,
 			user=frappe.session.user,
 			enqueue_after_commit=True,
@@ -386,9 +393,10 @@ def close_orders_in_background(names, user):
 	try:
 		run_background_close(names, user)
 	except Exception as error:
-		# execute_job rolls the whole job back on an exception (frappe.db.rollback() then log_error + commit, and
-		# re-raises), so no order closed by this run is saved, and a message published "after commit" would be
-		# dropped by that rollback (database.py rollback() empties realtime_log). Published at once, it is sent now.
+		# execute_job rolls the job back on an exception (frappe.db.rollback() then log_error + commit, and
+		# re-raises), which undoes only the batch in progress: batches already committed stay closed. A message
+		# published "after commit" would be dropped by that rollback (database.py rollback() empties
+		# realtime_log). Published at once, it is sent now.
 		# (a failure to send must not hide the original error, which is the one to raise)
 		with contextlib.suppress(Exception):
 			frappe.publish_realtime(
@@ -397,8 +405,9 @@ def close_orders_in_background(names, user):
 					"title": _("Close Sales Orders"),
 					"indicator": "red",
 					"message": _(
-						"Closing Sales Orders hit an error: {0}. Nothing from this attempt was saved. It may be"
-						" retried automatically; if no summary message follows, run it again."
+						"Closing Sales Orders hit an error: {0}. Orders already saved stay closed and anything"
+						" after the last save was undone. If no summary message follows, run it again. Orders"
+						" already closed are skipped."
 					).format(escape_html(strip_html(str(error))[:200] or error.__class__.__name__)),
 				},
 				user=user,
@@ -412,31 +421,17 @@ def get_close_queue(count):
 
 
 def run_background_close(names, user):
-	"""Close each order for `user` and publish the summary to them.
+	"""Close each order for `user`, saving after every CLOSE_BATCH_SIZE orders, and publish the summary to them.
 
 	Each order is re-checked first (get_reason_not_to_close: the report's rule) and closed on its own
-	savepoint, so one failing order is rolled back and reported without undoing the others.
-	Nothing here commits: execute_job commits when the job returns, and the summary is published after that
-	commit.
+	savepoint, so one failing order is rolled back and reported without undoing the others. A failure
+	outside that handling (or a timeout) loses only the batch in progress, and a rerun skips the orders that
+	are already Closed. The summary is published after the last commit, which execute_job makes.
 	"""
 	closed, skipped, failed = [], [], []
-	for name in names:
-		reason = get_reason_not_to_close(name)
-		if reason:
-			skipped.append((name, reason))
-			continue
-		# savepoint / rollback(save_point=): frappe/database/database.py (SQL SAVEPOINT / ROLLBACK TO SAVEPOINT);
-		# only the database is undone, which is all that closing an order touches
-		frappe.db.savepoint(CLOSE_SAVEPOINT)
-		try:
-			close_or_unclose_sales_orders(json.dumps([name]), "Closed")
-		except Exception as error:
-			frappe.db.rollback(save_point=CLOSE_SAVEPOINT)
-			frappe.log_error(title=_("Closing Sales Order {0} failed").format(name))
-			failed.append((name, strip_html(str(error)) or error.__class__.__name__))
-		else:
-			frappe.db.release_savepoint(CLOSE_SAVEPOINT)
-			add_close_result(name, closed, skipped)
+	for start in range(0, len(names), CLOSE_BATCH_SIZE):
+		close_batch(names[start : start + CLOSE_BATCH_SIZE], closed, skipped, failed)
+		frappe.db.commit()
 
 	# "msgprint" is handled by frappe.socketio (public/js/frappe/socketio_client.js), on every desk page
 	frappe.publish_realtime(
@@ -455,6 +450,27 @@ def run_background_close(names, user):
 		user=user,
 		after_commit=True,
 	)
+
+
+def close_batch(names, closed, skipped, failed):
+	"""Close the eligible orders of one batch, adding each outcome to `closed`, `skipped` or `failed`."""
+	for name in names:
+		reason = get_reason_not_to_close(name)
+		if reason:
+			skipped.append((name, reason))
+			continue
+		# savepoint / rollback(save_point=): frappe/database/database.py (SQL SAVEPOINT / ROLLBACK TO SAVEPOINT);
+		# only the database is undone, which is all that closing an order touches
+		frappe.db.savepoint(CLOSE_SAVEPOINT)
+		try:
+			close_or_unclose_sales_orders(json.dumps([name]), "Closed")
+		except Exception as error:
+			frappe.db.rollback(save_point=CLOSE_SAVEPOINT)
+			frappe.log_error(title=_("Closing Sales Order {0} failed").format(name))
+			failed.append((name, strip_html(str(error)) or error.__class__.__name__))
+		else:
+			frappe.db.release_savepoint(CLOSE_SAVEPOINT)
+			add_close_result(name, closed, skipped)
 
 
 def get_reason_not_to_close(name):

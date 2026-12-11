@@ -28,6 +28,7 @@ from frappe.utils import add_days, flt, now_datetime, nowdate
 
 from apnaklub_mobile_app.apnaklub_mobile_app.report.sales_order_reservation_status.sales_order_reservation_status import (
 	BACKGROUND_CLOSE_ABOVE,
+	CLOSE_BATCH_SIZE,
 	LONG_QUEUE_ABOVE,
 	MAX_ORDERS_PER_CLOSE,
 	close_orders_in_background,
@@ -35,6 +36,7 @@ from apnaklub_mobile_app.apnaklub_mobile_app.report.sales_order_reservation_stat
 	execute,
 	get_close_queue,
 	get_order_items,
+	get_reason_not_to_close,
 	get_summary_html,
 )
 from apnaklub_mobile_app.tests.test_po_budget import record_queries
@@ -50,6 +52,7 @@ ITEM_BOX = "ZZ-SOR-BOX"  # stock UOM Nos, 12 per Box
 BUNDLE, BUNDLE_AB = "ZZ-SOR-BUNDLE", "ZZ-SOR-BUNDLE-AB"  # A x2 + non-stock x1; A x1 + B x1
 WH_A = "BLR-S-A1 - AT"  # under "BLR - AT"
 WH_B = "BLR2-S-A1 - AT"  # under "BLR2 - AT"
+COMMIT_POINT = "sor_test_commit"  # stands in for a commit: the state a rollback returns to
 RATE = 100
 MODULE = "apnaklub_mobile_app.apnaklub_mobile_app.report.sales_order_reservation_status.sales_order_reservation_status"
 
@@ -89,6 +92,10 @@ class TestSalesOrderReservationStatus(FrappeTestCase):
 
 	def setUp(self):
 		frappe.db.savepoint("sor_test")
+		# a real commit would end the test's transaction and keep its data: it only marks a savepoint here
+		patcher = patch("frappe.db.commit", side_effect=lambda: frappe.db.savepoint(COMMIT_POINT))
+		self.commit = patcher.start()
+		self.addCleanup(patcher.stop)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -171,7 +178,10 @@ class TestSalesOrderReservationStatus(FrappeTestCase):
 
 	def run_as(self, user, **filters):
 		frappe.set_user(user)
-		return run_report(REPORT, filters=json.dumps(dict(self.filters(**filters))))
+		# the report is a prepared report: ask for the rows now instead of a background run
+		return run_report(
+			REPORT, filters=json.dumps(dict(self.filters(**filters))), ignore_prepared_report=True
+		)
 
 	# ---- 10.1 which orders are listed ------------------------------------------------------------------------
 
@@ -754,6 +764,7 @@ class TestSalesOrderReservationStatus(FrappeTestCase):
 		enqueue.assert_called_once_with(
 			f"{MODULE}.close_orders_in_background",
 			queue="default",  # a small batch: not the long queue
+			timeout=300,
 			names=names,
 			user=frappe.session.user,
 			enqueue_after_commit=True,
@@ -779,6 +790,7 @@ class TestSalesOrderReservationStatus(FrappeTestCase):
 			result = close_sales_orders(names)
 		self.assertEqual(result, {"queued": 7})
 		self.assertEqual(enqueue.call_args.kwargs["queue"], "long")
+		self.assertEqual(enqueue.call_args.kwargs["timeout"], 3600)  # an hour, not the queue's 25 minutes
 		self.assertEqual(enqueue.call_args.kwargs["names"], names)
 		self.assertTrue(all(self.status_of(order) != "Closed" for order in orders))
 
@@ -888,9 +900,85 @@ class TestSalesOrderReservationStatus(FrappeTestCase):
 		self.assertEqual(sent["msgprint"].kwargs, {"user": user})
 		self.assertEqual(
 			message["message"],
-			"Closing Sales Orders hit an error: boom x &amp; more. Nothing from this attempt was saved. "
-			"It may be retried automatically; if no summary message follows, run it again.",
+			"Closing Sales Orders hit an error: boom x &amp; more. Orders already saved stay closed and anything "
+			"after the last save was undone. If no summary message follows, run it again. Orders already "
+			"closed are skipped.",
 		)
+
+	def run_job_failing_in_the_second_batch(self, orders, user="Administrator"):
+		"""Run the job with batches of two, failing as the second batch starts; returns the realtime calls.
+
+		The failure is outside the per-order handling. The rollback that execute_job makes after an exception
+		is done by hand: it goes back to the last commit, so it would also undo a first batch that was not saved.
+		"""
+		real = get_reason_not_to_close
+		second_batch_first = orders[2].name
+
+		def reason_or_fail(name):
+			if name == second_batch_first:
+				frappe.throw("timeout <b>x</b>")  # as the job being killed
+			return real(name)
+
+		frappe.db.savepoint(COMMIT_POINT)  # the saved state before the job starts
+		frappe.set_user(user)
+		try:
+			with (
+				patch(f"{MODULE}.CLOSE_BATCH_SIZE", 2),
+				patch(f"{MODULE}.get_reason_not_to_close", reason_or_fail),
+				patch("frappe.publish_realtime") as publish,
+				self.assertRaises(frappe.ValidationError),
+			):
+				close_orders_in_background([order.name for order in orders], user)
+		finally:
+			frappe.set_user("Administrator")
+		frappe.db.rollback(save_point=COMMIT_POINT)
+		return {call.args[0]: call for call in publish.call_args_list}
+
+	def test_a_failure_in_the_second_batch_keeps_the_first_batch_closed(self):
+		orders = self.make_orders(4)
+		user = self.make_user("zz-sor-job-batches@example.com", "Sales User")
+		calls = self.run_job_failing_in_the_second_batch(orders, user)
+
+		self.assertEqual([self.status_of(order) for order in orders[:2]], ["Closed", "Closed"])
+		self.assertEqual([self.status_of(order) for order in orders[2:]], ["To Deliver and Bill"] * 2)
+		# the user is told as before: one red message, sent at once, and no summary
+		self.assertNotIn("so_reservation_close_done", calls)
+		message = calls["msgprint"].args[1]
+		self.assertEqual(message["indicator"], "red")
+		self.assertEqual(calls["msgprint"].kwargs, {"user": user})
+		self.assertIn("hit an error: timeout x", message["message"])
+		self.assertIn("Orders already saved stay closed", message["message"])
+
+	def test_a_rerun_after_a_failed_batch_skips_the_orders_already_closed(self):
+		orders = self.make_orders(4)
+		self.run_job_failing_in_the_second_batch(orders)
+
+		calls = self.run_job([order.name for order in orders])
+
+		self.assertTrue(all(self.status_of(order) == "Closed" for order in orders))
+		self.assertEqual(calls["so_reservation_close_done"].args[1], {"closed": 2, "skipped": 2, "failed": 0})
+		message = calls["msgprint"].args[1]
+		self.assertEqual(message["indicator"], "orange")  # skipped, not failed
+		self.assertIn("2 Sales Orders closed.", message["message"])
+		for order in orders[:2]:
+			self.assertIn(f"{order.name}: Already closed", message["message"])
+
+	def test_the_job_saves_after_every_batch_and_the_request_does_not_save_on_its_own(self):
+		self.assertEqual(CLOSE_BATCH_SIZE, 100)  # two batches at the most: MAX_ORDERS_PER_CLOSE is 200
+		orders = self.make_orders(5)
+		names = [order.name for order in orders]
+
+		with patch(f"{MODULE}.CLOSE_BATCH_SIZE", 2):
+			self.run_job(names)
+		self.assertEqual(self.commit.call_count, 3)  # 2 + 2 + 1
+
+		self.commit.reset_mock()
+		self.run_job(names)  # nothing left to close: one batch of five, still saved
+		self.assertEqual(self.commit.call_count, 1)
+
+		self.commit.reset_mock()
+		close_sales_orders([self.make_order().name])  # in the request: the request's own commit saves it
+		self.commit.assert_not_called()
 
 	def test_the_job_skips_orders_that_are_gone_or_already_closed(self):
 		closed, open_order = self.make_order(), self.make_order()
