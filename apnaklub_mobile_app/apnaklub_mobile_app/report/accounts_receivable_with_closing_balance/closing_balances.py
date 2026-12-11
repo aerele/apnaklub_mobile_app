@@ -17,12 +17,12 @@ from frappe.query_builder.functions import Min, Sum
 from frappe.utils import cint, getdate, nowdate
 
 from apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_balance.receivable_closing_balance import (
-	LOOKUP_CHUNK,
 	get_latest_closing,
 )
 
 CLOSING_VOUCHER = "Receivable Closing Voucher"
 CLOSING_BALANCE = "Receivable Closing Balance"
+LOOKUP_CHUNK = 5000
 AMOUNTS = (
 	"invoiced",
 	"paid",

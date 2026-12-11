@@ -56,6 +56,7 @@ TRANSACTIONS = {
 	"GL Entry": [],
 	"Sales Invoice": ["Sales Invoice Item", "Sales Taxes and Charges", "Sales Team"],
 	"Payment Entry": ["Payment Entry Reference", "Payment Entry Deduction"],
+	"Journal Entry": ["Journal Entry Account"],
 }
 
 
@@ -76,6 +77,9 @@ CORE_METHOD_HASHES = {
 	"get_invoice_details": "3fee3feb6fc17e98",
 	"get_future_payments": "5134a4934155c428",
 	"get_return_entries": "adc61a98457a20e3",
+	"get_party_details": "d8029251c86efae9",
+	"set_party_details": "40fa21ad062d2f37",
+	"set_invoice_details": "b243be16b7e8fde4",
 }
 
 
@@ -688,6 +692,112 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 		with patch(f"{ClosingReceivablePayableReport.__module__}.DETAILS_CHUNK", 1):
 			self.assertEqual(execute(filters), result)
 
+	def test_party_details_are_read_in_batches_and_equal_the_core_values(self):
+		customers = make_customers(5)
+		for customer in customers:
+			make_invoice(customer, 100, "2015-06-01")
+		self.close(FY1)
+		for customer in customers:
+			make_invoice(customer, 50, "2016-06-01")
+		filters = self.filters("2016-09-30")
+
+		with patch(f"{ClosingReceivablePayableReport.__module__}.PARTY_CHUNK", 2):
+			report, result = self.run_report(filters, count="customer_primary_contact")
+		# five parties in batches of two, not one query per party
+		self.assertEqual(len(report.queries), 3)
+		self.assertEqual(set(report.party_details), set(customers))
+		for party, details in report.party_details.items():
+			self.assertEqual(list(details.items()), list(self.core_party_details(filters, party).items()))
+		self.assertEqual(outstanding_by_key(result), outstanding_by_key(core_execute(filters)))
+
+	def test_party_details_with_a_sales_partner_filter_equal_the_core_values(self):
+		first, *_ = self.make_filter_documents()
+		self.close(FY1)
+		filters = {**self.filters("2016-09-30"), "sales_partner": PARTNER}
+		report, _result = self.run_report(filters, count="customer_primary_contact")
+		self.assertEqual(len(report.queries), 1)
+		self.assertEqual(
+			list(report.party_details[first].items()), list(self.core_party_details(filters, first).items())
+		)
+		self.assertEqual(report.party_details[first].default_sales_partner, PARTNER)
+
+	def test_a_single_party_run_does_not_read_the_returns_of_other_customers(self):
+		first, second = make_customers(2)
+		first_old = make_invoice(first, 1000, "2015-06-01")
+		second_old = make_invoice(second, 500, "2015-06-02")
+		self.close(FY1)
+		first_new = make_invoice(first, 400, "2016-06-01")
+		closed_return = make_return(first_old, 100, "2016-06-05")
+		new_return = make_return(first_new, 50, "2016-06-06")
+		other_return = make_return(second_old, 30, "2016-06-07")
+		filters = {**self.filters("2016-09-30"), "party": [first]}
+
+		report, result = self.run_report(filters)
+		self.assertEqual(set(report.return_entries), {closed_return.name, new_return.name})
+		self.assertNotIn(other_return.name, report.return_entries)
+		# a return of a closed invoice still lands on the closing row, and the figures equal core
+		self.assertEqual(outstanding_by_key(result), {(first, DEBTORS): 1250})
+		self.assertEqual(outstanding_by_key(result), outstanding_by_key(core_execute(filters)))
+
+		report, _result = self.run_report(self.filters("2016-09-30"))
+		self.assertEqual(set(report.return_entries), {closed_return.name, new_return.name, other_return.name})
+
+	def test_details_are_not_looked_up_for_payments_and_settled_rows(self):
+		(customer,) = make_customers(1)
+		make_invoice(customer, 1000, "2015-06-01")
+		self.close(FY1)
+		shown = make_invoice(customer, 50, "2016-04-02", po_no="LPO-SHOWN")
+		settled = make_invoice(customer, 70, "2016-04-03", po_no="LPO-SETTLED")
+		make_payment(settled, "2016-04-04")
+		advance = make_advance(customer, 40, "2016-04-05")
+		journal = make_journal_invoice(customer, 90, "2016-04-06", "BILL-SHOWN")
+		filters = {**self.filters("2016-09-30"), "party": [customer]}
+
+		report, result = self.run_report(filters)
+		queried = {"Sales Invoice": [], "Journal Entry": []}
+		for query, names in report.detail_queries:
+			for doctype in queried:
+				if f"`tab{doctype}`" in query:
+					queried[doctype] += list(names)
+		# the payment row and the settled invoice are shown nowhere, so nothing reads them
+		self.assertEqual(queried, {"Sales Invoice": [shown.name], "Journal Entry": [journal.name]})
+		rows = {row.voucher_no: row for row in as_rows(result) if row.get("voucher_no")}
+		self.assertIn(advance.name, rows)
+		self.assertNotIn(settled.name, rows)
+		self.assertEqual(
+			(rows[shown.name].po_no, str(rows[shown.name].due_date)),
+			("LPO-SHOWN", str(add_days("2016-04-02", 30))),
+		)
+		self.assertEqual(
+			(rows[journal.name].bill_no, str(rows[journal.name].due_date)),
+			("BILL-SHOWN", str(add_days("2016-04-06", 30))),
+		)
+
+		# in chunks of one the rows come out the same
+		with patch(f"{ClosingReceivablePayableReport.__module__}.DETAILS_CHUNK", 1):
+			self.assertEqual(execute(filters), result)
+
+	def run_report(self, filters, count=None):
+		"""The report after a run, with the queries it sent: those with `count` in them and those of the details."""
+		filters = frappe._dict(filters)
+		report = ClosingReceivablePayableReport(filters, get_applicable_closing(filters))
+		with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as sql:
+			result = report.run(
+				{"account_type": "Receivable", "naming_by": ["Selling Settings", "cust_master_name"]}
+			)
+		calls = [(str(call.args[0]), call.args[1:]) for call in sql.call_args_list]
+		report.queries = [query for query, _args in calls if count and count in query]
+		report.detail_queries = [
+			(query, args[0][0]) for query, args in calls if ("po_no" in query or "bill_no" in query) and args
+		]
+		return report, result
+
+	def core_party_details(self, filters, party):
+		core = ReceivablePayableReport(frappe._dict(filters))
+		core.filters.update({"account_type": "Receivable"})
+		core.set_defaults()
+		return core.get_party_details(party)
+
 	def filters(self, report_date="2016-09-30"):
 		return {
 			"company": COMPANY,
@@ -930,6 +1040,55 @@ def make_return(invoice, amount, date, own_outstanding=False):
 	doc.items[0].rate = amount
 	# core compares the stale total copied from the invoice with its outstanding and may switch to own outstanding
 	doc.grand_total = doc.rounded_total = -amount
+	doc.insert()
+	doc.submit()
+	return doc
+
+
+def make_advance(customer, amount, date):
+	"""Submit a Payment Entry of the customer that is against no invoice."""
+	doc = frappe.new_doc("Payment Entry")
+	doc.update(
+		{
+			"company": COMPANY,
+			"payment_type": "Receive",
+			"party_type": "Customer",
+			"party": customer,
+			"posting_date": date,
+			"paid_from": DEBTORS,
+			"paid_to": CASH,
+			"paid_amount": amount,
+			"received_amount": amount,
+			"reference_no": "ARC",
+			"reference_date": date,
+		}
+	)
+	doc.insert()
+	doc.submit()
+	return doc
+
+
+def make_journal_invoice(customer, amount, date, bill_no):
+	"""Submit a Journal Entry that books an invoice of the customer."""
+	doc = frappe.get_doc(
+		{
+			"doctype": "Journal Entry",
+			"company": COMPANY,
+			"posting_date": date,
+			"bill_no": bill_no,
+			"bill_date": date,
+			"due_date": add_days(date, 30),
+			"accounts": [
+				{
+					"account": DEBTORS,
+					"party_type": "Customer",
+					"party": customer,
+					"debit_in_account_currency": amount,
+				},
+				{"account": CASH, "credit_in_account_currency": amount},
+			],
+		}
+	)
 	doc.insert()
 	doc.submit()
 	return doc
