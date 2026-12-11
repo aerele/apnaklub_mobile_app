@@ -46,13 +46,14 @@
    "default": "0",
    "fieldname": "use_receivable_closing_in_ar_report",
    "fieldtype": "Check",
-   "label": "Use Receivable Closing in AR Report"
+   "label": "Use Receivable Closing in AR Report",
+   "description": "Accounts Receivable with Closing Balance starts from the latest completed Receivable Closing Voucher on or before its date. Ticking this makes the closings in the background: one for every ended fiscal year, then one for every month end after it, and from then on one each month and one when a Period Closing Voucher is submitted."
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-11 15:43:14.000000",
  "modified_by": "Administrator",
  "module": "Apnaklub Mobile App",
  "name": "Apnaklub Settings",

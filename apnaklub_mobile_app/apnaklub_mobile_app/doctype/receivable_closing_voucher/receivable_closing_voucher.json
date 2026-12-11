@@ -8,11 +8,16 @@
  "field_order": [
   "naming_series",
   "company",
+  "closing_type",
   "fiscal_year",
   "closing_date",
+  "column_break_dates",
+  "previous_closing",
+  "ledger_as_of",
+  "auto_created",
   "status_section",
   "status",
-  "customers",
+  "batches",
   "amended_from"
  ],
  "fields": [
@@ -37,12 +42,23 @@
    "in_standard_filter": 1
   },
   {
-   "fieldname": "fiscal_year",
-   "fieldtype": "Link",
-   "label": "Closing Fiscal Year",
-   "options": "Fiscal Year",
+   "fieldname": "closing_type",
+   "fieldtype": "Select",
+   "label": "Closing Type",
+   "options": "Monthly\nYearly",
+   "default": "Monthly",
    "reqd": 1,
    "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Monthly closes a month end. Yearly closes a fiscal year end, and is made when its Period Closing Voucher is submitted."
+  },
+  {
+   "fieldname": "fiscal_year",
+   "fieldtype": "Link",
+   "label": "Fiscal Year",
+   "options": "Fiscal Year",
+   "depends_on": "eval:doc.closing_type=='Yearly'",
+   "mandatory_depends_on": "eval:doc.closing_type=='Yearly'",
    "in_standard_filter": 1
   },
   {
@@ -50,9 +66,40 @@
    "fieldtype": "Date",
    "label": "Closing Date",
    "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Every receivable voucher still open on this date is stored. A month end, or the fiscal year end for a Yearly closing.",
+   "read_only_depends_on": "eval:doc.closing_type=='Yearly'"
+  },
+  {
+   "fieldname": "column_break_dates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "previous_closing",
+   "fieldtype": "Link",
+   "label": "Built From",
+   "options": "Receivable Closing Voucher",
    "read_only": 1,
-   "fetch_from": "fiscal_year.year_end_date",
-   "in_list_view": 1
+   "no_copy": 1,
+   "description": "The latest completed closing before this one. Only the ledger after its date is read; with none, the whole ledger is read."
+  },
+  {
+   "fieldname": "ledger_as_of",
+   "fieldtype": "Datetime",
+   "label": "Ledger Read As Of",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Ledger entries up to the closing date changed after this moment are read again by the report."
+  },
+  {
+   "fieldname": "auto_created",
+   "fieldtype": "Check",
+   "label": "Created Automatically",
+   "read_only": 1,
+   "no_copy": 1,
+   "default": "0",
+   "description": "Made by the monthly job or the migration. When it completes, the next month end is closed, until the last one due."
   },
   {
    "fieldname": "status_section",
@@ -71,10 +118,10 @@
    "in_standard_filter": 1
   },
   {
-   "fieldname": "customers",
+   "fieldname": "batches",
    "fieldtype": "Table",
-   "label": "Closing Customers",
-   "options": "Receivable Closing Customer",
+   "label": "Batches",
+   "options": "Receivable Closing Batch",
    "read_only": 1,
    "no_copy": 1
   },
@@ -100,7 +147,7 @@
    "link_fieldname": "reference_name"
   }
  ],
- "modified": "2026-12-11 12:00:00.000000",
+ "modified": "2026-12-11 13:59:07.000000",
  "modified_by": "Administrator",
  "module": "Apnaklub Mobile App",
  "name": "Receivable Closing Voucher",
