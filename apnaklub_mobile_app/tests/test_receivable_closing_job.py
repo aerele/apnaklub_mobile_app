@@ -2,7 +2,6 @@
 
 import frappe
 from frappe.database import get_db
-from frappe.utils import add_to_date, now_datetime
 from frappe.utils.background_jobs import create_job_id, enqueue, get_redis_conn
 from rq.job import Job
 
@@ -118,28 +117,6 @@ class TestReceivableClosingJob(ReceivableClosingTestCase):
 		)
 		self.assertEqual(len(comments), 1)
 		self.assertIn("Retry", comments[0])
-
-	def test_cutoff_is_set_when_the_job_starts_and_retry_keeps_it(self):
-		customer = self.make_customers(1)[0]
-		make_invoice(customer, 100, "2015-06-01")
-		doc = make_closing(FY1)
-		self.assertIsNone(frappe.db.get_value(RCV, doc.name, "payments_up_to"))
-		earliest = add_to_date(now_datetime(), minutes=-10)
-		process_closing(doc.name)
-		cutoff = frappe.db.get_value(RCV, doc.name, "payments_up_to")
-		self.assertTrue(earliest <= cutoff <= add_to_date(now_datetime(), minutes=-10))
-
-		frappe.db.set_value(RCV, doc.name, "status", "Failed")
-		retry(doc.name)
-		clear_queued_jobs()
-		process_closing(doc.name)
-		self.assertEqual(frappe.db.get_value(RCV, doc.name, "status"), "Completed")
-		self.assertEqual(frappe.db.get_value(RCV, doc.name, "payments_up_to"), cutoff)
-
-	def test_cutoff_field_is_read_only_and_not_copied_to_an_amendment(self):
-		field = frappe.get_meta(RCV).get_field("payments_up_to")
-		self.assertEqual((field.fieldtype, field.read_only, field.no_copy), ("Datetime", 1, 1))
-		self.assertFalse(field.description)
 
 	def enqueue_for_real(self, name):
 		"""Put the job on the real queue with no worker, so it stays queued until the test removes it."""

@@ -7,30 +7,30 @@ Each party and account of the closing becomes one row. The closing is the latest
 year has started on the report date. A report date inside that fiscal year (up to the closing date) shows only
 the closing rows as stored, with nothing recalculated and no ledger read, so they can include invoices dated
 after the report date and payments made after the year end. A report date after the closing date reads the
-ledger after the closing date too, from the day after the closing date and whatever its cutoff (Payments Up To).
-A report date before the first closed year runs the core report.
+ledger from the day after the closing date. A report date before the first closed year runs the core report.
 
-A closing with a cutoff already holds the entries dated after the closing date that settle a voucher of the
-closed year and were created by the cutoff, so the report skips those, and takes out of the closing rows the
-ones cancelled after the cutoff. Everything created later is read as usual. A closing without a cutoff is
-read as before.
+The closing holds the balance exactly as at its closing date, so every entry dated after it is read from the
+ledger, including a payment of a closed invoice, which is added to that customer's closing row. Outstanding
+then equals core, but once such an invoice is fully paid core no longer lists it, while the closing row still
+counts it in Invoiced and Paid, so those two columns can be higher than core's.
+
+The details of an invoice (due date, Customer LPO, sales team) are read only for the vouchers shown, after the
+ledger is read. The closing rows need none.
 
 Mirrors ERPNext 14.92.14 ReceivablePayableReport (accounts_receivable.py). These core methods are overridden
 or copied here, or relied on by the closing rows, and test_accounts_receivable_with_closing_balance pins a hash
 of each so an upgrade fails there: get_data, prepare_ple_query, fetch_ple_in_buffered_cursor,
 get_voucher_balance, set_ageing, append_row, get_invoice_details, get_future_payments, get_return_entries
 (overridden or copied), and update_voucher_balance, init_voucher_balance, build_voucher_dict, build_data,
-prepare_conditions (relied on: its filters also limit the entries cancelled after the cutoff). append_row blanks Voucher Type and Voucher No of the closing rows after core has built them.
+prepare_conditions (relied on). append_row blanks Voucher Type and Voucher No of the closing rows after core
+has built them.
 """
 
 from collections import OrderedDict
 
 import frappe
 from erpnext.accounts.report.accounts_receivable.accounts_receivable import ReceivablePayableReport
-from erpnext.accounts.utils import build_qb_match_conditions
-from frappe import qb
-from frappe.query_builder import Criterion
-from frappe.utils import getdate
+from frappe.utils import create_batch, getdate
 
 from apnaklub_mobile_app.apnaklub_mobile_app.report.accounts_receivable_with_closing_balance.closing_balances import (
 	CLOSING_VOUCHER,
@@ -40,7 +40,7 @@ from apnaklub_mobile_app.apnaklub_mobile_app.report.accounts_receivable_with_clo
 )
 
 AMOUNT_FIELDS = ("invoiced", "paid", "credit_note")
-BUCKETS = [name + suffix for name in AMOUNT_FIELDS for suffix in ("", "_in_account_currency")]
+DETAILS_CHUNK = 1000
 
 
 def execute(filters=None):
@@ -60,13 +60,9 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 		# the report date is in the closed year: only the closing rows are shown
 		self.inside_closed_year = self.filters.report_date <= self.closing_date
 		self.closed_vouchers = set()
-		# None for a closing made without one: nothing after the closing date is inside it
-		self.cutoff = closing.get("payments_up_to")
-		self.effect_row = None
 
 	def get_data(self):
 		self.get_sales_invoices_or_customers_based_on_sales_person()
-		self.get_invoice_details()
 		self.get_future_payments()
 		self.get_return_entries()
 		self.get_exchange_rate_revaluations()
@@ -80,13 +76,15 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 			self.fetch_ple_in_buffered_cursor()
 		self.keep_parties_together()
 
+		# after the ledger, so only the vouchers shown are looked up
+		self.get_invoice_details()
 		self.build_delivery_note_map()
 		self.build_data()
 
 	def prepare_ple_query(self):
 		super().prepare_ple_query()
 		# only Customers are closed, so no other party type has a closing row to continue from
-		self.ple_query = self.ple_query.select(self.ple.creation).where(
+		self.ple_query = self.ple_query.where(
 			(self.ple.posting_date > self.closing_date) & (self.ple.party_type == "Customer")
 		)
 
@@ -101,85 +99,17 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 				if ple.voucher_no != ple.against_voucher_no
 			},
 		)
-		entries = [ple for ple in self.ple_entries if not self.is_in_closing(ple)]
-		for ple in entries:
+		for ple in self.ple_entries:
 			self.init_voucher_balance(ple)
-		for ple in entries:
+		for ple in self.ple_entries:
 			self.update_voucher_balance(ple)
-		self.undo_cancelled_entries()
 		delattr(self, "ple_entries")
-
-	def is_in_closing(self, ple):
-		"""Whether the closing took the entry in: it settles a voucher of the closed year and was there at the cutoff."""
-		return bool(
-			self.cutoff
-			and ple.creation <= self.cutoff
-			and ple.posting_date <= getdate(self.cutoff)
-			and self.get_against_voucher(ple) in self.closed_vouchers
-		)
-
-	def undo_cancelled_entries(self):
-		"""Take out of the closing rows what the closing took in from entries cancelled after the cutoff."""
-		if not self.cutoff:
-			return
-		entries = self.get_cancelled_entries()
-		closed = find_pre_closing_vouchers(
-			self.filters.company, self.closing_date, {self.get_against_voucher(ple) for ple in entries}
-		)
-		for ple in entries:
-			if self.get_against_voucher(ple) in closed:
-				self.undo_entry(ple)
-
-	def get_cancelled_entries(self):
-		"""The entries cancelled after the cutoff that the closing took in, under the filters of the report."""
-		ple = self.ple
-		query = (
-			qb.from_(ple)
-			.select(
-				ple.account,
-				ple.voucher_type,
-				ple.voucher_no,
-				ple.against_voucher_type,
-				ple.against_voucher_no,
-				ple.party_type,
-				ple.party,
-				ple.posting_date,
-				ple.account_currency,
-				ple.amount,
-				ple.amount_in_account_currency,
-			)
-			.where(ple.delinked == 1)
-			.where(Criterion.all(self.qb_selection_filter))
-			.where(Criterion.any(self.or_filters))
-			.where(ple.party_type == "Customer")
-			.where(ple.posting_date > self.closing_date)
-			.where(ple.posting_date <= getdate(self.cutoff))
-			.where(ple.creation <= self.cutoff)
-			.where(ple.modified > self.cutoff)
-		)
-		if match_conditions := build_qb_match_conditions("Payment Ledger Entry"):
-			query = query.where(Criterion.all(match_conditions))
-		return query.run(as_dict=True)
-
-	def undo_entry(self, ple):
-		"""Subtract exactly what the entry added to the closing row, in whatever column it landed."""
-		# core allocates the entry on a scratch row, as it would on the closing row
-		self.effect_row = frappe._dict(voucher_no=self.closing.name, **dict.fromkeys(BUCKETS, 0.0))
-		try:
-			self.update_voucher_balance(ple)
-		finally:
-			effect, self.effect_row = self.effect_row, None
-		row = self.get_closing_row(ple)
-		for field in BUCKETS:
-			row[field] -= effect[field]
 
 	def get_voucher_balance(self, ple):
 		"""With show_future_payments, future payments against pre-closing invoices do not match closing rows.
 
 		The outstanding stays right.
 		"""
-		if self.effect_row is not None:
-			return self.effect_row
 		row = super().get_voucher_balance(ple)
 		if row is None or self.get_against_voucher(ple) not in self.closed_vouchers:
 			return row
@@ -249,52 +179,64 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 			ordered = sorted(self.voucher_balance.items(), key=lambda item: item[1].party.casefold())
 			self.voucher_balance = OrderedDict(ordered)
 
-	# The next four read the documents core reads, but only the ones after the closing date.
+	# These read less than core reads: only the rows shown, and only after the closing date.
 	# They mirror core v14 (see the module docstring): the drift test fails when core changes.
 
 	def get_invoice_details(self):
+		"""Details of the invoices on the rows shown, read by name. A closing row has none."""
 		self.invoice_details = frappe._dict()
-		if self.inside_closed_year:
-			return
-
+		names = [
+			row.voucher_no for row in self.voucher_balance.values() if row.voucher_type != CLOSING_VOUCHER
+		]
 		dates = (self.closing_date, self.filters.report_date)
-		for invoice in frappe.db.sql(
-			"select name, due_date, po_no from `tabSales Invoice` where posting_date > %s and posting_date <= %s",
-			dates,
-			as_dict=1,
-		):
-			self.invoice_details.setdefault(invoice.name, invoice)
+		for chunk in create_batch(names, DETAILS_CHUNK):
+			invoices = self.get_sales_invoices(chunk, dates)
+			if self.filters.show_sales_person:
+				self.get_sales_team([invoice.name for invoice in invoices])
+			self.get_journal_entries(chunk, dates)
 
-		if self.filters.show_sales_person:
-			self.get_sales_team(dates)
-
-		# invoices booked via Journal Entries
-		for journal in frappe.db.sql(
+	def get_sales_invoices(self, names, dates):
+		invoices = frappe.db.sql(
 			"""
-			select name, due_date, bill_no, bill_date from `tabJournal Entry`
-			where posting_date > %s and posting_date <= %s
+			select name, due_date, po_no from `tabSales Invoice`
+			where name in %s and posting_date > %s and posting_date <= %s
 			""",
-			dates,
+			(tuple(names), *dates),
 			as_dict=1,
-		):
-			if journal.bill_no:
-				self.invoice_details.setdefault(journal.name, journal)
+		)
+		for invoice in invoices:
+			self.invoice_details.setdefault(invoice.name, invoice)
+		return invoices
 
-	def get_sales_team(self, dates):
+	def get_sales_team(self, invoice_names):
+		if not invoice_names:
+			return
 		sales_team = frappe.db.sql(
 			"""
-			select team.parent, team.sales_person
-			from `tabSales Team` team
-			join `tabSales Invoice` si on si.name = team.parent
-			where team.parenttype = 'Sales Invoice' and si.posting_date > %s and si.posting_date <= %s
+			select parent, sales_person from `tabSales Team`
+			where parenttype = 'Sales Invoice' and parent in %s
 			""",
-			dates,
+			(tuple(invoice_names),),
 			as_dict=1,
 		)
 		for team in sales_team:
 			self.invoice_details.setdefault(team.parent, {}).setdefault("sales_team", []).append(
 				team.sales_person
 			)
+
+	def get_journal_entries(self, names, dates):
+		"""Invoices booked via Journal Entries."""
+		journals = frappe.db.sql(
+			"""
+			select name, due_date, bill_no, bill_date from `tabJournal Entry`
+			where name in %s and posting_date > %s and posting_date <= %s
+			""",
+			(tuple(names), *dates),
+			as_dict=1,
+		)
+		for journal in journals:
+			if journal.bill_no:
+				self.invoice_details.setdefault(journal.name, journal)
 
 	def get_future_payments(self):
 		if self.inside_closed_year:

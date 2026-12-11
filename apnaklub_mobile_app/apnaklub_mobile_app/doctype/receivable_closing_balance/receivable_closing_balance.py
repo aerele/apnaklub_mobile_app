@@ -7,11 +7,11 @@ A closing row is the sum, per customer and account, of the vouchers that ERPNext
 report lists when run on the closing date: only vouchers still open, with their invoiced, paid and credit
 note amounts. A closing does not depend on an earlier one.
 
-With a cutoff (Payments Up To of the closing voucher) it also takes in the entries dated after the closing date
-that settle a voucher of the closed year, as they stood at the cutoff: created by then, dated up to the cutoff
-date, and not cancelled by then. An invoice settled that way is not open and drops out. The report skips the
-same entries after the closing, and undoes the ones cancelled after the cutoff. Without a cutoff the closing
-reads the ledger up to the closing date only.
+The closing holds the balance exactly as at its closing date: only ledger entries dated up to the closing
+date are read, whenever the closing runs. An entry dated after it, such as a payment of a closed invoice, is
+read by the report from the ledger and added to the customer's closing row. An entry dated up to the closing
+date but posted, cancelled or reconciled after the closing ran is not in it: close the year only once its
+books are closed, and cancel and close it again after such a change.
 
 Copied core logic (ERPNext 14.92.14, erpnext/accounts/report/accounts_receivable/accounts_receivable.py,
 class ReceivablePayableReport, default filters, cursor fetch). Every rule core applies on the ledger path:
@@ -44,7 +44,7 @@ from frappe import qb
 from frappe.model.document import Document
 from frappe.model.dynamic_links import invalidate_distinct_link_doctypes
 from frappe.query_builder import Order
-from frappe.utils import create_batch, flt, getdate
+from frappe.utils import create_batch, flt
 
 PARTY_TYPE = "Customer"
 AMOUNTS = ("invoiced", "paid", "credit_note")
@@ -68,8 +68,7 @@ def on_doctype_update():
 def get_latest_closing(company, on_or_before):
 	"""Return the latest completed closing whose fiscal year has started on the date, or None.
 
-	It may be dated before the date, or after it when the date is inside its fiscal year. Its cutoff
-	(Payments Up To) does not matter here.
+	It may be dated before the date, or after it when the date is inside its fiscal year.
 	"""
 	closing = qb.DocType("Receivable Closing Voucher")
 	year = qb.DocType("Fiscal Year")
@@ -77,7 +76,7 @@ def get_latest_closing(company, on_or_before):
 		qb.from_(closing)
 		.join(year)
 		.on(year.name == closing.fiscal_year)
-		.select(closing.name, closing.closing_date, closing.payments_up_to)
+		.select(closing.name, closing.closing_date)
 		.where(
 			(closing.company == company)
 			& (closing.docstatus == 1)
@@ -96,17 +95,17 @@ def get_receivable_accounts(company):
 	return frappe.get_all("Account", filters={"account_type": "Receivable", "company": company}, pluck="name")
 
 
-def get_open_vouchers(company, party, to_date, accounts=None, cutoff=None):
+def get_open_vouchers(company, party, to_date, accounts=None):
 	"""Return the party's vouchers that the core report lists on to_date, with their amounts."""
 	if accounts is None:
 		accounts = get_receivable_accounts(company)
-	return OpenVouchers(company, party, to_date, accounts, cutoff).get_rows()
+	return OpenVouchers(company, party, to_date, accounts).get_rows()
 
 
-def get_closing_entries(company, party, to_date, accounts=None, cutoff=None):
+def get_closing_entries(company, party, to_date, accounts=None):
 	"""Sum the party's open vouchers per account, one entry per account and currency."""
 	merged = {}
-	for voucher in get_open_vouchers(company, party, to_date, accounts, cutoff):
+	for voucher in get_open_vouchers(company, party, to_date, accounts):
 		entry = merged.setdefault(
 			(voucher.account, voucher.account_currency),
 			{
@@ -161,12 +160,11 @@ def set_outstanding(values, precision):
 class OpenVouchers:
 	"""One party's vouchers on a date, built from its ledger the way core Accounts Receivable builds them."""
 
-	def __init__(self, company, party, to_date, accounts, cutoff=None):
+	def __init__(self, company, party, to_date, accounts):
 		self.company = company
 		self.party = party
 		self.to_date = to_date
 		self.accounts = accounts
-		self.cutoff = cutoff
 		self.precision = get_currency_precision() or 2
 		self.vouchers = {}
 		self.return_entries = {}
@@ -176,8 +174,6 @@ class OpenVouchers:
 		self.return_entries = self.get_return_entries()
 		for ple in entries:
 			self.init_voucher_balance(ple)
-		# only vouchers of the closed year exist by now, and the entries after the year end only settle them
-		entries += self.get_window_entries()
 		# initialisation and allocation cannot happen in one loop, as in core
 		for ple in entries:
 			self.update_voucher_balance(ple)
@@ -188,21 +184,6 @@ class OpenVouchers:
 		ple = frappe.qb.DocType("Payment Ledger Entry")
 		query = self.get_entries_query(ple).where(ple.delinked == 0).where(ple.posting_date <= self.to_date)
 		return query.run(as_dict=True)
-
-	def get_window_entries(self):
-		"""The entries after the year end, as they stood at the cutoff, that settle a voucher of the year."""
-		if not self.cutoff:
-			return []
-		ple = frappe.qb.DocType("Payment Ledger Entry")
-		query = (
-			self.get_entries_query(ple)
-			.where(ple.posting_date > self.to_date)
-			.where(ple.posting_date <= getdate(self.cutoff))
-			.where(ple.creation <= self.cutoff)
-			# a cancel sets delinked and modified, so an entry cancelled after the cutoff was still there at it
-			.where((ple.delinked == 0) | (ple.modified > self.cutoff))
-		)
-		return [entry for entry in query.run(as_dict=True) if self.get_against_row(entry)]
 
 	def get_entries_query(self, ple):
 		query = (

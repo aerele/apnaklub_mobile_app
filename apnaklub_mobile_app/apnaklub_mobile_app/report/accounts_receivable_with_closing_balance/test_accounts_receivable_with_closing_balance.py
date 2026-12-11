@@ -10,7 +10,6 @@ transactions and the class purges the masters.
 import hashlib
 import inspect
 import unittest
-from contextlib import nullcontext
 from unittest.mock import patch
 
 import frappe
@@ -21,10 +20,9 @@ from erpnext.accounts.report.accounts_receivable.accounts_receivable import (
 from erpnext.accounts.report.accounts_receivable.accounts_receivable import execute as core_execute
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from frappe.tests.utils import FrappeTestCase
-from frappe.utils import add_days, flt, now_datetime
+from frappe.utils import add_days, flt
 
 from apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher import (
-	ClosingJob,
 	process_closing,
 )
 from apnaklub_mobile_app.apnaklub_mobile_app.report.accounts_receivable_with_closing_balance.accounts_receivable_with_closing_balance import (
@@ -611,42 +609,34 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 			"new_customer": new,
 		}
 
-	def close(self, fiscal_year, payments_up_to=None):
-		"""Run a closing. Without payments_up_to it runs with no cutoff, as one made before the field existed."""
+	def close(self, fiscal_year):
 		doc = frappe.get_doc({"doctype": RCV, "company": COMPANY, "fiscal_year": fiscal_year}).insert()
 		doc.submit()
 		frappe.flags.enqueue_after_commit = []
-		if payments_up_to:
-			frappe.db.set_value(RCV, doc.name, "payments_up_to", payments_up_to)
-			# the job reads the cutoff in its own transaction
-			frappe.db.commit()  # nosemgrep
-		with nullcontext() if payments_up_to else patch.object(ClosingJob, "set_cutoff", lambda job: None):
-			process_closing(doc.name)
+		process_closing(doc.name)
 		self.assertEqual(frappe.db.get_value(RCV, doc.name, "status"), "Completed")
 		return doc
 
-	def test_a_date_inside_a_closed_year_shows_a_payment_cancelled_after_the_cutoff_as_stored(self):
+	def test_a_date_inside_a_closed_year_shows_the_stored_figures_whatever_happens_after(self):
 		(customer,) = make_customers(1)
 		invoice = make_invoice(customer, 1000, "2015-06-01")
 		payment = make_payment(invoice, "2016-04-05", 400)
-		closing = self.close(FY1, now_datetime())
+		closing = self.close(FY1)
 		stored = stored_balances(closing)
-		self.assertEqual(stored, {(customer, DEBTORS): 600})
+		# the payment is dated after the year end, so the closing holds the year-end outstanding
+		self.assertEqual(stored, {(customer, DEBTORS): 1000})
 		payment.cancel()
 
-		# inside the closed year nothing is undone: the closing rows show as stored
 		inside = execute(self.filters("2015-12-31"))
 		self.assertEqual({(row.party, row.party_account): row.outstanding for row in as_rows(inside)}, stored)
-		# after the closing date the cancelled payment is taken out of the closing row, as core has it
 		filters = self.filters("2016-09-30")
 		after = execute(filters)
 		self.assertEqual(outstanding_by_key(after), {(customer, DEBTORS): 1000})
 		self.assertEqual(outstanding_by_key(after), outstanding_by_key(core_execute(filters)))
 
-	def test_a_date_after_the_closing_date_uses_the_closing_before_its_cutoff_date(self):
+	def test_a_date_after_the_closing_date_uses_the_closing_of_its_fiscal_year(self):
 		documents = self.make_year_one_documents()
-		fy1 = self.close(FY1, "2016-04-10 12:00:00")
-		# made after the cutoff, so the report reads it from the ledger
+		fy1 = self.close(FY1)
 		make_payment(documents["invoice"], "2016-04-02", 100)
 
 		# (report date, closing it starts from)
@@ -664,7 +654,7 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 				filters = self.filters(report_date)
 				closing = get_applicable_closing(frappe._dict(filters))
 				self.assertEqual(closing.name if closing else None, expected.name if expected else None)
-		# before the cutoff date, and not in the closed year: the closing plus the ledger, equal to core
+		# after the closing date the closing plus the ledger equal the core report
 		for report_date in ("2016-04-01", "2016-04-09", "2016-04-10"):
 			with self.subTest(report_date):
 				filters = self.filters(report_date)
@@ -672,6 +662,31 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 				self.assertEqual(outstanding_by_key(result), outstanding_by_key(core_execute(filters)))
 				self.assertTrue(any(row.closing_voucher for row in as_rows(result)))
 		self.assertEqual(execute(self.filters("2015-03-31")), core_execute(self.filters("2015-03-31")))
+
+	def test_invoice_details_are_read_only_for_the_rows_shown(self):
+		first, second = make_customers(2)
+		make_invoice(first, 1000, "2015-06-01")
+		self.close(FY1)
+		shown = make_invoice(first, 50, "2016-04-02", po_no="LPO-SHOWN")
+		other = make_invoice(second, 70, "2016-04-03", po_no="LPO-OTHER")
+		filters = {**self.filters("2016-09-30"), "party": [first]}
+
+		with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as sql:
+			result = execute(filters)
+		queried = [
+			value
+			for call in sql.call_args_list
+			if "`tabSales Invoice`" in str(call.args[0]) and "po_no" in str(call.args[0])
+			for value in call.args[1][0]
+		]
+		self.assertEqual(queried, [shown.name])
+		self.assertNotIn(other.name, str(sql.call_args_list))
+		row = next(row for row in as_rows(result) if row.get("voucher_no") == shown.name)
+		self.assertEqual((row.po_no, str(row.due_date)), ("LPO-SHOWN", str(add_days("2016-04-02", 30))))
+
+		# in chunks of one the rows come out the same
+		with patch(f"{ClosingReceivablePayableReport.__module__}.DETAILS_CHUNK", 1):
+			self.assertEqual(execute(filters), result)
 
 	def filters(self, report_date="2016-09-30"):
 		return {
