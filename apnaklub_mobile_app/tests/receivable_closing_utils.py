@@ -11,6 +11,10 @@ from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, now_datetime
 
+from apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher import (
+	run_closing,
+)
+
 COMPANY = "_RCV Test Co"
 ABBR = "RCV"
 DEBTORS = f"Debtors - {ABBR}"
@@ -73,15 +77,34 @@ def clear_queued_jobs():
 	queued = frappe.flags.enqueue_after_commit or []
 	frappe.flags.enqueue_after_commit = []
 	prefix = f"{frappe.local.site}::"
-	return [job["job_id"].removeprefix(prefix) for job in queued]
+	return [(job.get("job_id") or "").removeprefix(prefix) for job in queued]
 
 
-def make_closing(fiscal_year=FY1):
-	"""Submit a closing for the test company and return it, with its queued job dropped."""
-	doc = frappe.get_doc({"doctype": RCV, "company": COMPANY, "fiscal_year": fiscal_year})
+def make_closing(closing_date=FY1_END, run=True, company=COMPANY, closing_type="Monthly", fiscal_year=None):
+	"""Submit a closing for the company, with its queued job dropped, and build it here unless run is False.
+
+	A built closing gets its ledger read time set to now: the job allows a margin for uncommitted entries, but
+	every document of a test is committed before, so only what the test changes later counts as changed.
+	"""
+	doc = frappe.get_doc(
+		{
+			"doctype": RCV,
+			"company": company,
+			"closing_type": closing_type,
+			"fiscal_year": fiscal_year,
+			"closing_date": closing_date,
+		}
+	)
 	doc.insert()
 	doc.submit()
 	clear_queued_jobs()
+	# the jobs read the closing in their own transactions
+	frappe.db.commit()  # nosemgrep
+	if run:
+		run_closing(doc.name)
+		frappe.db.set_value(RCV, doc.name, "ledger_as_of", now_datetime())
+		frappe.db.commit()  # nosemgrep
+		doc.reload()
 	return doc
 
 
@@ -326,10 +349,11 @@ def make_advance(customer, amount, date, account=DEBTORS):
 
 def purge_transactions():
 	"""Delete the test company's transactions, closings and closing balances."""
-	frappe.db.delete(RCB, {"company": COMPANY})
 	closings = frappe.get_all(RCV, filters={"company": COMPANY}, pluck="name")
 	if closings:
-		frappe.db.delete("Receivable Closing Customer", {"parent": ("in", closings)})
+		# by closing, which is indexed: by company would lock every closing's rows
+		frappe.db.delete(RCB, {"receivable_closing_voucher": ("in", closings)})
+		frappe.db.delete("Receivable Closing Batch", {"parent": ("in", closings)})
 		frappe.db.delete("Error Log", {"reference_doctype": RCV, "reference_name": ("in", closings)})
 		frappe.db.delete("Comment", {"reference_doctype": RCV, "reference_name": ("in", closings)})
 		frappe.db.delete("Version", {"ref_doctype": RCV, "docname": ("in", closings)})
