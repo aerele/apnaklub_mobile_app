@@ -39,20 +39,34 @@ LOOKUP_CHUNK = 5000
 LEDGER_FILTERS = ("cost_center", "finance_book", "sales_person")
 
 
-def get_applicable_closing(filters):
-	"""The latest Completed closing on or before the report date, or None.
+def get_enabled_closing_types():
+	"""The closing types ticked in Apnaklub Settings: Monthly, Yearly, both or none."""
+	settings = frappe.db.get_singles_dict("Apnaklub Settings")
+	return [
+		closing_type
+		for closing_type, field in (
+			("Monthly", "use_monthly_receivable_closing"),
+			("Yearly", "use_yearly_receivable_closing"),
+		)
+		if cint(settings.get(field))
+	]
 
-	The Closing Balance filter picks the kind: Yearly starts only from fiscal year end closings, Monthly (the
-	default) from the nearest closing of either kind.
+
+def get_applicable_closing(filters):
+	"""The latest Completed closing on or before the report date of a type ticked in the settings, or None.
+
+	With both ticked, the nearest of either type: a month end usually, a fiscal year end before the months start.
 	"""
 	company = filters.get("company") or frappe.db.get_single_value("Global Defaults", "default_company")
-	closing_type = "Yearly" if filters.get("closing_balance") == "Yearly" else None
-	return get_latest_closing(company, getdate(filters.get("report_date") or nowdate()), closing_type)
+	closing_types = get_enabled_closing_types()
+	if not closing_types:
+		return None
+	return get_latest_closing(company, getdate(filters.get("report_date") or nowdate()), closing_types)
 
 
 def use_closing(filters):
-	"""Whether the report may start from a closing: the setting is on and no filter needs the whole ledger."""
-	if not cint(frappe.db.get_single_value("Apnaklub Settings", "use_receivable_closing_in_ar_report")):
+	"""Whether the report may start from a closing: a closing type is on and no filter needs the whole ledger."""
+	if not get_enabled_closing_types():
 		return False
 	if any(filters.get(name) for name in LEDGER_FILTERS):
 		return False
@@ -61,7 +75,7 @@ def use_closing(filters):
 	return not any(filters.get(dimension) for dimension in get_accounting_dimensions())
 
 
-def get_latest_closing(company, on_or_before, closing_type=None):
+def get_latest_closing(company, on_or_before, closing_types=None):
 	closing = qb.DocType(CLOSING_VOUCHER)
 	query = (
 		qb.from_(closing)
@@ -75,8 +89,8 @@ def get_latest_closing(company, on_or_before, closing_type=None):
 		.orderby(closing.closing_date, order=Order.desc)
 		.limit(1)
 	)
-	if closing_type:
-		query = query.where(closing.closing_type == closing_type)
+	if closing_types:
+		query = query.where(closing.closing_type.isin(closing_types))
 	rows = query.run(as_dict=True)
 	return rows[0] if rows else None
 

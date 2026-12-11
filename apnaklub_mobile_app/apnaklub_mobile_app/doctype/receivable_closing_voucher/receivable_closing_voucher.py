@@ -7,11 +7,11 @@ A closing is Monthly (a month end) or Yearly (a fiscal year end). Either is buil
 closing before it plus the ledger after that one (or from the whole ledger when there is none), in background
 jobs of BATCH_SIZE customers each, so no single job runs long and a failed batch is retried on its own.
 
-The closings a company needs are made one at a time, oldest first: a Yearly closing for every fiscal year that
-has ended, with or without a Period Closing Voucher, and a Monthly closing for every month end after the last of
-those years. Each automatic closing makes the next one when it completes. Nothing is made until Use Receivable
-Closing in AR Report is ticked in Apnaklub Settings: ticking it starts them, then the daily job and each Period
-Closing Voucher do.
+The closings a company needs are made one at a time, oldest first, of the types ticked in Apnaklub Settings: a
+Yearly closing for every fiscal year that has ended, with or without a Period Closing Voucher, and a Monthly
+closing for every month end (after the last ended fiscal year when Yearly is ticked too, else from the first
+month with entries). Each automatic closing makes the next one when it completes. Ticking a type starts them,
+then the daily job and each Period Closing Voucher do. Nothing is made while both are unticked.
 """
 
 from contextlib import suppress
@@ -41,6 +41,7 @@ from apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_balance.
 from apnaklub_mobile_app.apnaklub_mobile_app.report.accounts_receivable_with_closing_balance.closing_balances import (
 	PARTY_TYPE,
 	ClosingReceivablePayableReport,
+	get_enabled_closing_types,
 	get_latest_closing,
 )
 
@@ -524,13 +525,9 @@ def get_month_end_to_close(today=None):
 	return month_end
 
 
-def is_enabled():
-	return bool(frappe.db.get_single_value("Apnaklub Settings", "use_receivable_closing_in_ar_report"))
-
-
 def create_monthly_closings():
 	"""Daily job: make the next closing due of every company."""
-	if not is_enabled():
+	if not get_enabled_closing_types():
 		return
 	for company in frappe.get_all("Company", pluck="name", order_by="name"):
 		create_next_closing(company)
@@ -538,7 +535,7 @@ def create_monthly_closings():
 
 def on_period_closing_submit(doc, method=None):
 	"""Make the Yearly closing in the background: the Period Closing Voucher is never held up by it."""
-	if not is_enabled():
+	if "Yearly" not in get_enabled_closing_types():
 		return
 	frappe.enqueue(f"{MODULE}.create_next_closing", enqueue_after_commit=True, company=doc.company)
 
@@ -548,7 +545,7 @@ def create_next_closing(company):
 
 	An automatic closing calls this again when it completes, so the missing closings are made one after another.
 	"""
-	if not is_enabled():
+	if not get_enabled_closing_types():
 		return None
 	unfinished = frappe.db.exists(
 		VOUCHER, {"company": company, "docstatus": 1, "status": ("in", (*RUNNING_STATUSES, "Failed"))}
@@ -572,9 +569,14 @@ def create_next_closing(company):
 def get_due_closings(company):
 	"""The closings the company is missing, oldest first, as (closing date, closing type, fiscal year).
 
-	Yearly: each fiscal year of the company that has ended, with or without a Period Closing Voucher. Monthly: each
-	month end after the last of those years, up to the last month end due. On one date the Yearly closing is first.
+	Of the types ticked in the settings. Yearly: each fiscal year of the company that has ended. Monthly: each
+	month end up to the last one due, after the last ended fiscal year when Yearly is ticked too, else from the
+	first month with entries. On one date the Yearly closing is first.
 	"""
+	closing_types = get_enabled_closing_types()
+	first_posting = get_first_posting_date(company)
+	if not closing_types or not first_posting:
+		return []
 	today = getdate(nowdate())
 	existing = {
 		(getdate(row.closing_date), row.closing_type)
@@ -584,25 +586,27 @@ def get_due_closings(company):
 			fields=["closing_date", "closing_type"],
 		)
 	}
-	first_posting = get_first_posting_date(company)
-	if not first_posting:
-		return []
-	ended_years = [
-		year for year in get_company_fiscal_years(company, first_posting) if year.year_end_date < today
-	]
-	due = [
-		(year.year_end_date, "Yearly", year.name)
-		for year in ended_years
-		if (year.year_end_date, "Yearly") not in existing
-	]
-	last_month_end = get_month_end_to_close(today)
-	month_end = (
-		get_last_day(add_days(max(year.year_end_date for year in ended_years), 1)) if ended_years else last_month_end
-	)
-	while month_end <= last_month_end:
-		if (month_end, "Monthly") not in existing:
-			due.append((month_end, "Monthly", None))
-		month_end = get_last_day(add_days(month_end, 1))
+	due = []
+	ended_years = []
+	if "Yearly" in closing_types:
+		ended_years = [
+			year for year in get_company_fiscal_years(company, first_posting) if year.year_end_date < today
+		]
+		due = [
+			(year.year_end_date, "Yearly", year.name)
+			for year in ended_years
+			if (year.year_end_date, "Yearly") not in existing
+		]
+	if "Monthly" in closing_types:
+		last_month_end = get_month_end_to_close(today)
+		if ended_years:
+			month_end = get_last_day(add_days(max(year.year_end_date for year in ended_years), 1))
+		else:
+			month_end = get_last_day(first_posting)
+		while month_end <= last_month_end:
+			if (month_end, "Monthly") not in existing:
+				due.append((month_end, "Monthly", None))
+			month_end = get_last_day(add_days(month_end, 1))
 	return sorted(due, key=lambda row: (row[0], row[1] != "Yearly"))
 
 
