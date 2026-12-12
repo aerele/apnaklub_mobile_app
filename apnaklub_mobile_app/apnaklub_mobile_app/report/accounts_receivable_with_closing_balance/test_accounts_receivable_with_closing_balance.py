@@ -7,6 +7,8 @@ Real documents on a fresh company. The closing job commits, so a test cannot be 
 transactions and the class purges the masters.
 """
 
+from unittest.mock import patch
+
 import frappe
 from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
 from erpnext.accounts.report.accounts_receivable.accounts_receivable import execute as core_execute
@@ -41,6 +43,7 @@ TERRITORY, CHILD_TERRITORY = "_ARC Territory", "_ARC Territory Child"
 TERMS = "_ARC Terms"
 PARTNER = "_ARC Partner"
 SETTINGS = ("use_monthly_receivable_closing", "use_yearly_receivable_closing")
+RECONCILIATION = "erpnext.accounts.doctype.payment_reconciliation.payment_reconciliation"
 RCV, RCB = "Receivable Closing Voucher", "Receivable Closing Balance"
 TRANSACTIONS = {
 	"Payment Ledger Entry": [],
@@ -204,11 +207,223 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 		report = self.assert_equal_to_core(report_date="2015-07-15")
 		self.assertEqual(report.reread_parties, set())
 
+	def test_an_advance_linked_to_a_later_invoice_equals_core(self):
+		(customer,) = make_customers(1, start=30)
+		advance = make_advance(customer, 300, "2015-06-10")
+		invoice = make_invoice(customer, 300, "2015-07-05")
+		reconcile(advance, invoice)
+		closing = self.close("2015-06-30")
+
+		# on the closing date the invoice does not exist yet, so the advance is open
+		self.assertEqual(
+			{
+				row.voucher_no
+				for row in frappe.get_all(RCB, {"receivable_closing_voucher": closing.name}, ["*"])
+			},
+			{advance.name},
+		)
+		for report_date in ("2015-07-15", "2015-09-30", "2015-12-31"):
+			with self.subTest(report_date):
+				report = self.assert_equal_to_core(report_date=report_date)
+				self.assertEqual(party_rows_of(report, customer), [])
+
+	def test_an_advance_partly_used_by_a_later_invoice_equals_core(self):
+		(customer,) = make_customers(1, start=31)
+		advance = make_advance(customer, 500, "2015-06-10")
+		invoice = make_invoice(customer, 300, "2015-07-05")
+		reconcile(advance, invoice)
+		self.close("2015-06-30")
+
+		report = self.assert_equal_to_core(report_date="2015-07-15")
+		self.assertEqual([row.voucher_no for row in party_rows_of(report, customer)], [advance.name])
+
+	def test_an_advance_split_across_invoices_of_different_months_equals_core(self):
+		(customer,) = make_customers(1, start=32)
+		advance = make_advance(customer, 500, "2015-06-10")
+		july = make_invoice(customer, 200, "2015-07-05")
+		august = make_invoice(customer, 400, "2015-08-05")
+		reconcile(advance, july)
+		reconcile(advance, august)
+		self.close("2015-06-30")
+		self.close("2015-07-31")
+
+		for report_date in ("2015-07-15", "2015-07-31", "2015-08-15", "2015-12-31"):
+			with self.subTest(report_date):
+				report = self.assert_equal_to_core(report_date=report_date)
+		self.assertEqual([row.voucher_no for row in party_rows_of(report, customer)], [august.name])
+
+	def test_a_closing_built_from_a_closing_before_a_late_link_equals_core(self):
+		(customer,) = make_customers(1, start=33)
+		advance = make_advance(customer, 300, "2015-06-10")
+		invoice = make_invoice(customer, 300, "2015-07-05")
+		reconcile(advance, invoice)
+		self.close("2015-06-30")
+		closing = self.close("2015-07-31")
+
+		self.assertEqual(
+			{
+				row.voucher_no
+				for row in frappe.get_all(
+					RCB, {"receivable_closing_voucher": closing.name, "party": customer}
+				)
+			},
+			set(),
+		)
+		self.assert_equal_to_core(report_date="2015-08-15")
+
+	def test_an_advance_unlinked_after_the_closing_equals_core(self):
+		(customer,) = make_customers(1, start=34)
+		advance = make_advance(customer, 300, "2015-06-10")
+		invoice = make_invoice(customer, 300, "2015-07-05")
+		reconcile(advance, invoice)
+		self.close("2015-06-30")
+		unreconcile(advance, invoice)
+
+		report = self.assert_equal_to_core(report_date="2015-07-15")
+		self.assertEqual(
+			{row.voucher_no for row in party_rows_of(report, customer)}, {advance.name, invoice.name}
+		)
+
+	def assert_dates_equal_core(self, dates, **extra):
+		"""The report equals core on each date. Returns the report of the last one."""
+		report = None
+		for report_date in dates:
+			with self.subTest(report_date=report_date, **extra):
+				report = self.assert_equal_to_core(report_date=report_date, **extra)
+		return report
+
+	def test_a_journal_advance_reconciled_to_a_later_month_invoice_equals_core(self):
+		(customer,) = make_customers(1, start=60)
+		journal = make_journal_advance(customer, 300, "2015-06-10")
+		reconcile(journal, make_invoice(customer, 300, "2015-07-05"))
+		self.close("2015-06-30")
+		self.close("2015-07-31")
+
+		report = self.assert_dates_equal_core(
+			("2015-06-30", "2015-07-01", "2015-07-15", "2015-07-31", "2015-08-01", "2015-12-31")
+		)
+		self.assertEqual(party_rows_of(report, customer), [])
+
+	def test_an_advance_linked_to_an_invoice_two_months_later_equals_core(self):
+		(customer,) = make_customers(1, start=61)
+		advance = make_advance(customer, 300, "2015-06-10")
+		reconcile(advance, make_invoice(customer, 300, "2015-08-05"))
+		self.close("2015-06-30")
+		self.close("2015-07-31")
+
+		self.assert_dates_equal_core(
+			("2015-06-30", "2015-07-01", "2015-07-31", "2015-08-01", "2015-08-15", "2015-12-31")
+		)
+		self.close("2015-08-31")
+		report = self.assert_dates_equal_core(("2015-08-31", "2015-09-01", "2015-10-15"))
+		self.assertEqual(party_rows_of(report, customer), [])
+
+	def test_a_standalone_credit_note_used_against_a_later_month_invoice_equals_core(self):
+		(customer,) = make_customers(1, start=62)
+		credit_note = make_credit_note(customer, 120, "2015-06-10")
+		invoice = make_invoice(customer, 300, "2015-07-05")
+		# core books the allocation of a credit note as a Journal Entry dated today
+		with patch(f"{RECONCILIATION}.today", return_value="2015-07-06"):
+			reconcile(credit_note, invoice)
+		self.close("2015-06-30")
+		self.close("2015-07-31")
+
+		self.assert_dates_equal_core(("2015-06-30", "2015-07-01", "2015-07-15", "2015-07-31", "2015-12-31"))
+
+	def test_an_advance_allocated_to_an_invoice_back_dated_into_the_closed_month_equals_core(self):
+		(customer,) = make_customers(1, start=63)
+		advance = make_advance(customer, 300, "2015-05-10")
+		self.close("2015-06-30")
+		invoice = make_invoice(customer, 300, "2015-06-20")
+		reconcile(advance, invoice)
+
+		self.assert_dates_equal_core(("2015-06-30", "2015-07-01", "2015-07-15"))
+
+	def test_a_late_linked_invoice_cancelled_after_the_next_closing_equals_core(self):
+		(customer,) = make_customers(1, start=64)
+		advance = make_advance(customer, 300, "2015-06-10")
+		invoice = make_invoice(customer, 300, "2015-07-05")
+		reconcile(advance, invoice)
+		self.close("2015-06-30")
+		self.close("2015-07-31")
+		invoice.reload().cancel()
+
+		report = self.assert_dates_equal_core(("2015-07-31", "2015-08-01", "2015-08-15"))
+		self.assertEqual([row.voucher_no for row in party_rows_of(report, customer)], [advance.name])
+
+	def test_a_late_linked_advance_cancelled_after_the_next_closing_equals_core(self):
+		(customer,) = make_customers(1, start=65)
+		advance = make_advance(customer, 300, "2015-06-10")
+		invoice = make_invoice(customer, 300, "2015-07-05")
+		reconcile(advance, invoice)
+		self.close("2015-06-30")
+		self.close("2015-07-31")
+		advance.reload().cancel()
+
+		report = self.assert_dates_equal_core(("2015-07-31", "2015-08-01", "2015-08-15"))
+		self.assertEqual([row.voucher_no for row in party_rows_of(report, customer)], [invoice.name])
+
+	def test_a_return_of_an_invoice_paid_by_an_earlier_month_advance_equals_core(self):
+		(customer,) = make_customers(1, start=66)
+		advance = make_advance(customer, 300, "2015-04-10")
+		invoice = make_invoice(customer, 300, "2015-05-05")
+		reconcile(advance, invoice)
+		self.close("2015-04-30")
+		self.close("2015-05-31")
+		make_return(invoice, 100, "2015-06-10")
+		self.close("2015-06-30")
+
+		self.assert_dates_equal_core(
+			("2015-04-30", "2015-05-01", "2015-05-31", "2015-06-01", "2015-06-15", "2015-06-30", "2015-07-01")
+		)
+
+	def test_filters_equal_core_with_a_late_linked_advance(self):
+		first, second = make_customers(2, start=67)
+		frappe.db.set_value("Customer", first, "customer_group", GROUP)
+		advance = make_advance(first, 300, "2015-06-10")
+		reconcile(advance, make_invoice(first, 300, "2015-07-05"))
+		make_invoice(first, 50, "2015-06-12")
+		part = make_advance(second, 500, "2015-06-11", account=DEBTORS_2)
+		reconcile(part, make_invoice(second, 200, "2015-07-06", account=DEBTORS_2))
+		frappe.db.commit()  # nosemgrep
+		self.close("2015-06-30")
+		self.close("2015-07-31")
+
+		for extra in (
+			{"party": [first]},
+			{"party": [second]},
+			{"customer_group": GROUP},
+			{"party_account": DEBTORS},
+			{"party_account": DEBTORS_2},
+			{"in_party_currency": 1, "party": [first]},
+			{"group_by_party": 1},
+		):
+			self.assert_dates_equal_core(("2015-06-30", "2015-07-01", "2015-07-15", "2015-08-15"), **extra)
+
+	def test_a_payment_with_a_deduction_against_a_later_month_invoice_equals_core(self):
+		(customer,) = make_customers(1, start=69)
+		invoice = make_invoice(customer, 300, "2015-07-05")
+		make_payment_with_deduction(invoice, "2015-06-10", 290, 10)
+		self.close("2015-06-30")
+		self.close("2015-07-31")
+
+		self.assert_dates_equal_core(("2015-06-30", "2015-07-01", "2015-07-15", "2015-07-31", "2015-12-31"))
+
+	def test_the_report_on_the_closing_date_and_the_day_after_equals_core(self):
+		documents = self.make_documents()
+		advance = make_advance(documents["new_customer"], 70, "2015-06-10")
+		reconcile(advance, make_invoice(documents["new_customer"], 70, "2015-07-02"))
+		self.close("2015-06-30")
+
+		self.assert_dates_equal_core(("2015-06-30", "2015-07-01", "2015-07-02"))
+
 	def test_report_modes_and_views_equal_core(self):
 		self.make_documents()
 		# a customer with entries in one currency cannot get another, so the EUR account has its own
 		(eur_customer,) = make_customers(1, start=30)
-		eur = make_invoice(eur_customer, 100, "2015-06-03", account=DEBTORS_EUR, currency="EUR", conversion_rate=1.1)
+		eur = make_invoice(
+			eur_customer, 100, "2015-06-03", account=DEBTORS_EUR, currency="EUR", conversion_rate=1.1
+		)
 		make_payment(eur, "2015-07-03", 40)
 		self.close("2015-06-30")
 		modes = (
@@ -291,7 +506,8 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 				closing = get_applicable_closing(filters)
 				self.assertEqual(closing and closing.name, expected and expected.name)
 				self.assertEqual(
-					sorted_rows(execute(self.filters("2016-05-10"))), sorted_rows(core_execute(self.filters("2016-05-10")))
+					sorted_rows(execute(self.filters("2016-05-10"))),
+					sorted_rows(core_execute(self.filters("2016-05-10"))),
 				)
 		# with both ticked, a date before the months start uses the fiscal year end
 		self.set_setting(1)
@@ -402,15 +618,19 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 		"""Tick or untick the closing types; one value sets both."""
 		if isinstance(monthly, list):
 			monthly, yearly = monthly
-		for field, value in zip(SETTINGS, (monthly, monthly if yearly is None else yearly)):
+		for field, value in zip(SETTINGS, (monthly, monthly if yearly is None else yearly), strict=True):
 			frappe.db.set_single_value("Apnaklub Settings", field, value)
 		# the report reads the setting in a fresh transaction
 		frappe.db.commit()  # nosemgrep
 
 
 def sorted_rows(result):
-	"""The data rows in a stable order: core orders vouchers of one date and party by database order."""
-	return sorted((dict(row) for row in result[1]), key=lambda row: repr(sorted(row.items(), key=str)))
+	"""The data rows in a stable order: core orders vouchers of one date and party by database order.
+
+	A cost center of None is left out: core has no key for a payment row whose own entry is unlinked.
+	"""
+	rows = [{key: value for key, value in row.items() if key != "cost_center" or value} for row in result[1]]
+	return sorted(rows, key=lambda row: repr(sorted(row.items(), key=str)))
 
 
 def party_rows_of(report, party):
@@ -633,6 +853,45 @@ def make_advance(customer, amount, date, account=DEBTORS):
 	return doc
 
 
+def make_journal_advance(customer, amount, date, account=DEBTORS):
+	"""Submit a Journal Entry crediting the customer, with no reference."""
+	doc = frappe.get_doc(
+		{
+			"doctype": "Journal Entry",
+			"company": COMPANY,
+			"posting_date": date,
+			"voucher_type": "Journal Entry",
+			"accounts": [
+				{
+					"account": account,
+					"party_type": "Customer",
+					"party": customer,
+					"credit_in_account_currency": amount,
+				},
+				{"account": CASH, "debit_in_account_currency": amount},
+			],
+		}
+	)
+	doc.insert()
+	doc.submit()
+	return doc
+
+
+def make_payment_with_deduction(invoice, date, paid, deduction):
+	"""Submit a Payment Entry against the invoice for the amount paid plus a write-off deduction."""
+	doc = get_payment_entry("Sales Invoice", invoice.name, party_amount=paid + deduction)
+	doc.posting_date = date
+	doc.reference_no, doc.reference_date = "ARC", date
+	doc.paid_amount = doc.received_amount = paid
+	doc.append(
+		"deductions",
+		{"account": f"Write Off - {ABBR}", "cost_center": f"Main - {ABBR}", "amount": deduction},
+	)
+	doc.insert()
+	doc.submit()
+	return doc
+
+
 def reconcile(payment, invoice):
 	"""Allocate an unallocated payment to an invoice with the Payment Reconciliation tool."""
 	tool = frappe.get_doc(
@@ -640,8 +899,8 @@ def reconcile(payment, invoice):
 			"doctype": "Payment Reconciliation",
 			"company": COMPANY,
 			"party_type": "Customer",
-			"party": payment.party,
-			"receivable_payable_account": payment.paid_from,
+			"party": invoice.customer,
+			"receivable_payable_account": invoice.debit_to,
 		}
 	)
 	tool.get_unreconciled_entries()
@@ -649,6 +908,30 @@ def reconcile(payment, invoice):
 	invoices = [row.as_dict() for row in tool.invoices if row.invoice_number == invoice.name]
 	tool.allocate_entries(frappe._dict(payments=payments, invoices=invoices))
 	tool.reconcile()
+
+
+def unreconcile(payment, invoice):
+	"""Unlink a payment from an invoice with the Unreconcile Payment tool."""
+	frappe.get_doc(
+		{
+			"doctype": "Unreconcile Payment",
+			"company": COMPANY,
+			"voucher_type": "Payment Entry",
+			"voucher_no": payment.name,
+			"allocations": [
+				row
+				for row in frappe.get_doc(
+					{
+						"doctype": "Unreconcile Payment",
+						"voucher_type": "Payment Entry",
+						"voucher_no": payment.name,
+					}
+				).get_allocations_from_payment()
+				if row.reference_name == invoice.name
+			],
+		}
+	).submit()
+	frappe.db.commit()  # nosemgrep
 
 
 def make_payment(invoice, date, amount=None):

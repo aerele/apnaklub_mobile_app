@@ -22,7 +22,9 @@ from apnaklub_mobile_app.tests.receivable_closing_utils import (
 	make_invoice,
 )
 
-MODULE = "apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher"
+MODULE = (
+	"apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher"
+)
 
 
 def new_closing(**values):
@@ -69,7 +71,9 @@ class TestReceivableClosingRules(ReceivableClosingTestCase):
 			auto_created=1,
 			batches=[{"from_party": "A", "to_party": "B", "status": "Completed"}],
 		).insert()
-		self.assertEqual((doc.status, doc.ledger_as_of, doc.auto_created, doc.batches), ("Draft", None, 0, []))
+		self.assertEqual(
+			(doc.status, doc.ledger_as_of, doc.auto_created, doc.batches), ("Draft", None, 0, [])
+		)
 
 	def test_cancel_deletes_the_stored_vouchers(self):
 		(customer,) = self.make_customers(1)
@@ -102,7 +106,9 @@ class TestReceivableClosingRules(ReceivableClosingTestCase):
 		run_batch(second.name, batch)
 		self.assertEqual(frappe.db.get_value(RCV, second.name, "status"), "Failed")
 		self.assertTrue(
-			frappe.db.exists("Error Log", {"reference_name": second.name, "error": ("like", "%no longer completed%")})
+			frappe.db.exists(
+				"Error Log", {"reference_name": second.name, "error": ("like", "%no longer completed%")}
+			)
 		)
 
 	def test_retry_requeues_only_unfinished_batches_and_refuses_a_running_closing(self):
@@ -112,14 +118,18 @@ class TestReceivableClosingRules(ReceivableClosingTestCase):
 		closing = make_closing(run=False)
 		with patch(f"{MODULE}.BATCH_SIZE", 1):
 			batches = plan(closing.name, enqueue=False)
-		with patch(f"{MODULE}.enqueue_batch") as enqueue, patch(f"{MODULE}.is_job_enqueued", return_value=True):
+		with patch(f"{MODULE}.enqueue_batch") as enqueue, patch(
+			f"{MODULE}.is_job_enqueued", return_value=True
+		):
 			self.assertTrue(is_job_running(closing.name))
 			with self.assertRaisesRegex(frappe.ValidationError, "cannot be retried"):
 				retry(closing.name)
 		run_batch(closing.name, batches[0])
 		frappe.db.set_value("Receivable Closing Batch", batches[1], "status", "Failed")
 		frappe.db.commit()  # nosemgrep
-		with patch(f"{MODULE}.enqueue_batch") as enqueue, patch(f"{MODULE}.is_job_enqueued", return_value=False):
+		with patch(f"{MODULE}.enqueue_batch") as enqueue, patch(
+			f"{MODULE}.is_job_enqueued", return_value=False
+		):
 			self.assertEqual(retry(closing.name), "In Progress")
 		self.assertEqual([call.args[1] for call in enqueue.call_args_list], batches[1:])
 		for batch in batches[1:]:
@@ -129,7 +139,9 @@ class TestReceivableClosingRules(ReceivableClosingTestCase):
 
 	def test_retry_of_a_closing_stuck_before_planning_plans_it_again(self):
 		closing = make_closing(run=False)
-		with patch(f"{MODULE}.enqueue_planning") as enqueue, patch(f"{MODULE}.is_job_enqueued", return_value=False):
+		with patch(f"{MODULE}.enqueue_planning") as enqueue, patch(
+			f"{MODULE}.is_job_enqueued", return_value=False
+		):
 			self.assertEqual(retry(closing.name), "Queued")
 		enqueue.assert_called_once_with(closing.name)
 

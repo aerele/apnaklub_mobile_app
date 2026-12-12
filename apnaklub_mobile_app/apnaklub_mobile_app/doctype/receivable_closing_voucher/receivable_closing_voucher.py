@@ -54,9 +54,12 @@ DEADLOCK_RETRIES = 3
 # an entry saved just before the read may still be uncommitted: it counts as changed after it
 LEDGER_MARGIN_MINUTES = 10
 JOB_TIMEOUT = 3600
+REPAIR_TIMEOUT = 4 * 3600
 # days after a month end before it is closed
 CLOSING_DELAY_DAYS = 3
-MODULE = "apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher"
+MODULE = (
+	"apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher"
+)
 BATCH_FAILED_TITLE = "Receivable Closing Batch Failed"
 JOB_FAILED_TITLE = "Receivable Closing Job Failed"
 
@@ -113,13 +116,15 @@ class ReceivableClosingVoucher(Document):
 		"""A Yearly closing is on its fiscal year end. A Monthly closing is on a month end."""
 		if self.closing_type == "Yearly":
 			if not self.fiscal_year:
-				frappe.throw(_("Select the Fiscal Year of the Yearly closing."), title=_("Missing Fiscal Year"))
+				frappe.throw(
+					_("Select the Fiscal Year of the Yearly closing."), title=_("Missing Fiscal Year")
+				)
 			companies = get_fiscal_year_companies(self.fiscal_year)
 			if companies and self.company not in companies:
 				frappe.throw(
-					_("Fiscal Year {0} does not belong to company {1}. Choose a fiscal year of this company.").format(
-						frappe.bold(self.fiscal_year), frappe.bold(self.company)
-					),
+					_(
+						"Fiscal Year {0} does not belong to company {1}. Choose a fiscal year of this company."
+					).format(frappe.bold(self.fiscal_year), frappe.bold(self.company)),
 					title=_("Invalid Fiscal Year"),
 				)
 			self.closing_date = frappe.db.get_value("Fiscal Year", self.fiscal_year, "year_end_date")
@@ -137,9 +142,9 @@ class ReceivableClosingVoucher(Document):
 	def validate_closing_date(self):
 		if self.closing_date and getdate(self.closing_date) >= getdate(nowdate()):
 			frappe.throw(
-				_("Closing Date {0} must be before today: the ledger of a day can change until it ends.").format(
-					frappe.bold(frappe.format(self.closing_date, "Date"))
-				),
+				_(
+					"Closing Date {0} must be before today: the ledger of a day can change until it ends."
+				).format(frappe.bold(frappe.format(self.closing_date, "Date"))),
 				title=_("Invalid Closing Date"),
 			)
 
@@ -383,7 +388,9 @@ def get_parties(doc, previous, after=None, up_to=None):
 		.where(ple.posting_date > previous.closing_date)
 		.where(ple.posting_date <= doc.closing_date)
 	)
-	changed = ledger.where(ple.modified > previous.ledger_as_of).where(ple.posting_date <= previous.closing_date)
+	changed = ledger.where(ple.modified > previous.ledger_as_of).where(
+		ple.posting_date <= previous.closing_date
+	)
 	active = set()
 	for query in (after_previous, changed):
 		active.update(in_range(ple.party, query).run(pluck=True))
@@ -486,7 +493,11 @@ def finish(name):
 		return
 	statuses = set(
 		frappe.get_all(
-			BATCH, filters={"parent": name, "parenttype": VOUCHER}, pluck="status", distinct=True, order_by="status"
+			BATCH,
+			filters={"parent": name, "parenttype": VOUCHER},
+			pluck="status",
+			distinct=True,
+			order_by="status",
 		)
 	)
 	if "Pending" in statuses:
@@ -631,7 +642,9 @@ def get_company_fiscal_years(company, from_date):
 	)
 	companies = {}
 	for row in frappe.get_all(
-		"Fiscal Year Company", filters={"parent": ("in", [year.name for year in years])}, fields=["parent", "company"]
+		"Fiscal Year Company",
+		filters={"parent": ("in", [year.name for year in years])},
+		fields=["parent", "company"],
 	):
 		companies.setdefault(row.parent, set()).add(row.company)
 	return [
@@ -662,3 +675,89 @@ def make_closing(company, closing_date, closing_type="Monthly", fiscal_year=None
 	closing.insert()
 	closing.submit()
 	return closing
+
+
+def enqueue_advance_link_repair(company=None):
+	"""Queue repair_advance_links as a background job, for a patch."""
+	frappe.enqueue(
+		f"{MODULE}.repair_advance_links",
+		queue="long",
+		timeout=REPAIR_TIMEOUT,
+		job_id=f"repair_advance_links::{company or 'all'}",
+		enqueue_after_commit=True,
+		company=company,
+	)
+
+
+def repair_advance_links(company=None):
+	"""Rebuild the stored vouchers of the customers whose payments link to invoices of a later month.
+
+	A closing built before the report moved such a link onto the invoice holds the payment as open and later
+	closings carry it on. Per company, the closings are rebuilt oldest first, so each starts from one that is
+	repaired already. Safe to run again: a customer's vouchers are replaced by what the closing would store.
+	"""
+	companies = [company] if company else frappe.get_all("Company", pluck="name", order_by="name")
+	for name in companies:
+		parties = get_parties_with_late_links(name)
+		if not parties:
+			continue
+		closings = frappe.get_all(
+			VOUCHER,
+			filters={"company": name, "docstatus": 1, "status": "Completed"},
+			pluck="name",
+			order_by="closing_date asc, creation asc",
+		)
+		for closing in closings:
+			repair_closing(closing, parties)
+
+
+def get_parties_with_late_links(company):
+	"""Customers with a payment or journal entry against a voucher posted in a later month than the entry."""
+	return sorted(
+		frappe.db.sql_list(
+			"""
+			select distinct link.party
+			from `tabPayment Ledger Entry` link
+			inner join `tabPayment Ledger Entry` invoice
+				on invoice.voucher_type = link.against_voucher_type
+				and invoice.voucher_no = link.against_voucher_no
+				and invoice.against_voucher_no = invoice.voucher_no
+			where link.company = %(company)s
+				and link.party_type = %(party_type)s
+				and link.account_type = 'Receivable'
+				and link.delinked = 0
+				and link.voucher_type in ('Payment Entry', 'Journal Entry')
+				and link.voucher_no != link.against_voucher_no
+				and invoice.delinked = 0
+				and invoice.posting_date > last_day(link.posting_date)
+			""",
+			{"company": company, "party_type": PARTY_TYPE},
+		)
+	)
+
+
+def repair_closing(name, parties):
+	"""Store again the vouchers of the customers in one closing, from the closing before it."""
+	doc = frappe.get_doc(VOUCHER, name)
+	previous = get_previous_closing(doc)
+	try:
+		for chunk in create_batch(parties, BATCH_SIZE):
+			balance = frappe.qb.DocType(BALANCE)
+			frappe.qb.from_(balance).delete().where(
+				(balance.receivable_closing_voucher == name) & balance.party.isin(chunk)
+			).run()
+			report = ClosingReceivablePayableReport(
+				{
+					"company": doc.company,
+					"report_date": doc.closing_date,
+					"party_type": PARTY_TYPE,
+					"party": chunk,
+				},
+				previous,
+			)
+			insert_balances(doc, report.get_open_vouchers())
+		frappe.db.commit()  # nosemgrep
+	except Exception:
+		frappe.db.rollback()
+		log_error(JOB_FAILED_TITLE, name)
+		raise

@@ -27,7 +27,9 @@ from apnaklub_mobile_app.tests.receivable_closing_utils import (
 )
 
 SETTINGS = ("use_monthly_receivable_closing", "use_yearly_receivable_closing")
-MODULE = "apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher"
+MODULE = (
+	"apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher"
+)
 TODAY = "2016-08-10"
 
 
@@ -45,7 +47,7 @@ def closings():
 
 
 def restore_setting(values):
-	for field, value in zip(SETTINGS, values):
+	for field, value in zip(SETTINGS, values, strict=True):
 		frappe.db.set_single_value("Apnaklub Settings", field, value)
 	# tearDown commits what a test changed, so the old value is committed too
 	frappe.db.commit()  # nosemgrep
@@ -60,7 +62,7 @@ class TestReceivableClosingSchedule(ReceivableClosingTestCase):
 
 	def set_enabled(self, monthly, yearly=None):
 		saved = [frappe.db.get_single_value("Apnaklub Settings", field) for field in SETTINGS]
-		for field, value in zip(SETTINGS, (monthly, monthly if yearly is None else yearly)):
+		for field, value in zip(SETTINGS, (monthly, monthly if yearly is None else yearly), strict=True):
 			frappe.db.set_single_value("Apnaklub Settings", field, value)
 		self.addCleanup(restore_setting, saved)
 
@@ -107,7 +109,10 @@ class TestReceivableClosingSchedule(ReceivableClosingTestCase):
 
 		def start():
 			# run the job the Period Closing Voucher queues here
-			with patch(f"{MODULE}.frappe.enqueue", side_effect=lambda method, **kw: frappe.get_attr(method)(kw["company"])):
+			with patch(
+				f"{MODULE}.frappe.enqueue",
+				side_effect=lambda method, **kw: frappe.get_attr(method)(kw["company"]),
+			):
 				on_period_closing_submit(pcv)
 
 		self.run_chain(start)
@@ -186,7 +191,9 @@ class TestReceivableClosingSchedule(ReceivableClosingTestCase):
 		enqueue.assert_called_once()
 		self.assertTrue(enqueue.call_args.args[0].endswith(".create_monthly_closings"))
 		self.run_chain(create_monthly_closings)
-		self.assertEqual([row[:2] for row in closings()][:2], [("2016-03-31", "Yearly"), ("2016-04-30", "Monthly")])
+		self.assertEqual(
+			[row[:2] for row in closings()][:2], [("2016-03-31", "Yearly"), ("2016-04-30", "Monthly")]
+		)
 
 	def test_monthly_only_closes_every_month_from_the_first_entry_and_no_year(self):
 		(customer,) = self.make_customers(1)
@@ -211,4 +218,3 @@ class TestReceivableClosingSchedule(ReceivableClosingTestCase):
 		with patch(f"{MODULE}.frappe.enqueue") as enqueue:
 			on_period_closing_submit(pcv)
 		enqueue.assert_not_called()
-

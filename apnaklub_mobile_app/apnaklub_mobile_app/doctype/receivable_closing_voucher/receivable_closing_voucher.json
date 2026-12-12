@@ -50,7 +50,7 @@
    "reqd": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "description": "Monthly closes a month end. Yearly closes a fiscal year end, and is made when its Period Closing Voucher is submitted."
+   "description": "Monthly closes a month end, ticked by Use Monthly Receivable Closing in Apnaklub Settings. Yearly closes a fiscal year end, ticked by Use Fiscal Year Receivable Closing."
   },
   {
    "fieldname": "fiscal_year",
@@ -99,7 +99,7 @@
    "read_only": 1,
    "no_copy": 1,
    "default": "0",
-   "description": "Made by the monthly job or the migration. When it completes, the next month end is closed, until the last one due."
+   "description": "Made by the system, not by a user. When it completes, the next closing due is made, until the last one due."
   },
   {
    "fieldname": "status_section",

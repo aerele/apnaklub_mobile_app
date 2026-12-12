@@ -9,7 +9,9 @@ from frappe.utils import now
 
 BALANCE = "Receivable Closing Balance"
 AMOUNT_FIELDS = [
-	name + suffix for name in ("invoiced", "paid", "credit_note", "outstanding") for suffix in ("", "_in_account_currency")
+	name + suffix
+	for name in ("invoiced", "paid", "credit_note", "outstanding")
+	for suffix in ("", "_in_account_currency")
 ]
 COLUMNS = (
 	"name",
@@ -32,7 +34,15 @@ COLUMNS = (
 )
 
 # the columns each closing sets for itself when it copies rows from the one before
-OWN_COLUMNS = ("name", "creation", "modified", "owner", "modified_by", "receivable_closing_voucher", "closing_date")
+OWN_COLUMNS = (
+	"name",
+	"creation",
+	"modified",
+	"owner",
+	"modified_by",
+	"receivable_closing_voucher",
+	"closing_date",
+)
 
 
 class ReceivableClosingBalance(Document):
@@ -103,20 +113,14 @@ def copy_balances(closing, previous_name, parties):
 	}
 	values = [
 		tuple(
-			frappe.generate_hash(length=12) if column == "name" else own[column] if column in own else row[column]
+			frappe.generate_hash(length=12)
+			if column == "name"
+			else own[column]
+			if column in own
+			else row[column]
 			for column in COLUMNS
 		)
 		for row in rows
 	]
 	frappe.db.bulk_insert(BALANCE, COLUMNS, values, chunk_size=5000)
 	return len(values)
-
-
-def delete_balances(closing_name, parties=None):
-	balance = frappe.qb.DocType(BALANCE)
-	query = frappe.qb.from_(balance).delete().where(balance.receivable_closing_voucher == closing_name)
-	if parties is not None:
-		if not parties:
-			return
-		query = query.where(balance.party.isin(parties))
-	query.run()
