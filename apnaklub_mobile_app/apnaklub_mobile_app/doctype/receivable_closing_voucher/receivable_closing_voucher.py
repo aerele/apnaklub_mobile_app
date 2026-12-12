@@ -54,7 +54,6 @@ DEADLOCK_RETRIES = 3
 # an entry saved just before the read may still be uncommitted: it counts as changed after it
 LEDGER_MARGIN_MINUTES = 10
 JOB_TIMEOUT = 3600
-REPAIR_TIMEOUT = 4 * 3600
 # days after a month end before it is closed
 CLOSING_DELAY_DAYS = 3
 MODULE = (
@@ -675,18 +674,6 @@ def make_closing(company, closing_date, closing_type="Monthly", fiscal_year=None
 	closing.insert()
 	closing.submit()
 	return closing
-
-
-def enqueue_advance_link_repair(company=None):
-	"""Queue repair_advance_links as a background job, for a patch."""
-	frappe.enqueue(
-		f"{MODULE}.repair_advance_links",
-		queue="long",
-		timeout=REPAIR_TIMEOUT,
-		job_id=f"repair_advance_links::{company or 'all'}",
-		enqueue_after_commit=True,
-		company=company,
-	)
 
 
 def repair_advance_links(company=None):
