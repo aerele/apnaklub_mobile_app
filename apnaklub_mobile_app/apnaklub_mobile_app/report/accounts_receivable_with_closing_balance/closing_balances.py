@@ -141,9 +141,102 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 			entries = [ple for ple in entries if ple.party not in stale]
 		for ple in entries:
 			self.update_voucher_balance(ple)
+		self.move_advance_links(closing_date, stale)
 		for parties in create_batch(sorted(stale), LOOKUP_CHUNK):
 			self.allocate(ledger_query.where(self.ple.party.isin(parties)).run(as_dict=True))
 		self.sort_voucher_balance()
+
+	def move_advance_links(self, closing_date, stale):
+		"""Put a payment's link to an invoice dated after the closing date on the invoice, as core does.
+
+		The closing was read before the invoice existed, so core counted the link on the payment's own row. The
+		ledger after the closing date never holds the link, so the report would leave it there and also count the
+		invoice open. Moving it gives the result of reading the whole ledger.
+		"""
+		for ple in self.get_advance_links(closing_date):
+			if ple.party in stale:
+				continue
+			key = self.get_link_key(ple)
+			own_key = self.get_key(ple.account, ple.voucher_type, ple.voucher_no, ple.party)
+			row = self.voucher_balance.get(key)
+			if not row or own_key not in self.voucher_balance or getdate(row.posting_date) <= closing_date:
+				continue
+			self.remove_from_own_row(ple, key)
+			self.update_voucher_balance(ple)
+
+	def get_advance_links(self, closing_date):
+		"""The ledger entries of a payment or journal up to the closing date against a voucher dated after it.
+
+		Driven from the vouchers dated after the closing date, a range of the posting date index, to their
+		entries through the against voucher index. Entries outside the report's other filters are harmless:
+		only those with both rows in the report are moved.
+		"""
+		link, invoice = qb.DocType("Payment Ledger Entry").as_("link"), qb.DocType("Payment Ledger Entry")
+		query = (
+			qb.from_(invoice)
+			.inner_join(link)
+			.on(
+				(link.against_voucher_type == invoice.voucher_type)
+				& (link.against_voucher_no == invoice.voucher_no)
+			)
+			.select(
+				link.name,
+				link.account,
+				link.voucher_type,
+				link.voucher_no,
+				link.against_voucher_type,
+				link.against_voucher_no,
+				link.party_type,
+				link.cost_center,
+				link.party,
+				link.posting_date,
+				link.due_date,
+				link.account_currency,
+				link.amount,
+				link.amount_in_account_currency,
+			)
+			.where(
+				(invoice.company == self.filters.company)
+				& (invoice.party_type == PARTY_TYPE)
+				& (invoice.account_type == self.account_type)
+				& (invoice.delinked == 0)
+				& (invoice.voucher_no == invoice.against_voucher_no)
+				& (invoice.posting_date > closing_date)
+				& (invoice.posting_date <= self.filters.report_date)
+				& (link.company == self.filters.company)
+				& (link.party_type == PARTY_TYPE)
+				& (link.account_type == self.account_type)
+				& (link.delinked == 0)
+				& (link.posting_date <= closing_date)
+				& link.voucher_type.isin(("Payment Entry", "Journal Entry"))
+				& (link.voucher_no != link.against_voucher_no)
+			)
+		)
+		if self.filters.get("party"):
+			query = query.where(link.party.isin(self.filters.party))
+		return query.run(as_dict=True)
+
+	def get_link_key(self, ple):
+		"""The key of the voucher core allocates the entry to."""
+		against_no = ple.against_voucher_no
+		if ple.against_voucher_type in ("Sales Invoice", "Purchase Invoice"):
+			against_no = self.return_entries.get(against_no) or against_no
+		return self.get_key(ple.account, ple.against_voucher_type, against_no, ple.party)
+
+	def remove_from_own_row(self, ple, key):
+		"""Undo the entry on the payment's own row, where core put it while the invoice was missing.
+
+		With the invoice row set aside, core's allocation of the opposite entry falls back to that row and
+		reverses the branch it took.
+		"""
+		reverse = frappe._dict(
+			ple, amount=-ple.amount, amount_in_account_currency=-ple.amount_in_account_currency
+		)
+		held = self.voucher_balance.pop(key)
+		try:
+			self.update_voucher_balance(reverse)
+		finally:
+			self.voucher_balance[key] = held
 
 	def allocate(self, entries):
 		# initialisation and allocation cannot happen in one loop, as in core
@@ -317,14 +410,14 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 			if self.filters.show_sales_person:
 				team = qb.DocType("Sales Team")
 				# no ordering, as in core, so several sales persons are joined in the same order
-				for team in (
+				for member in (
 					qb.from_(team)
 					.select(team.parent, team.sales_person)
 					.where((team.parenttype == "Sales Invoice") & team.parent.isin(names))
 					.run(as_dict=True)
 				):
-					self.invoice_details.setdefault(team.parent, {}).setdefault("sales_team", []).append(
-						team.sales_person
+					self.invoice_details.setdefault(member.parent, {}).setdefault("sales_team", []).append(
+						member.sales_person
 					)
 
 		# invoices booked via Journal Entries

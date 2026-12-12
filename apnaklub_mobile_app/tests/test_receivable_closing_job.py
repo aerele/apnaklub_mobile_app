@@ -7,6 +7,7 @@ from frappe.utils import flt
 
 from apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher import (
 	plan,
+	repair_advance_links,
 	run_batch,
 )
 from apnaklub_mobile_app.apnaklub_mobile_app.report.accounts_receivable_with_closing_balance.closing_balances import (
@@ -26,9 +27,12 @@ from apnaklub_mobile_app.tests.receivable_closing_utils import (
 	make_pos_invoice,
 	make_return,
 	make_split_payment,
+	reconcile,
 )
 
-MODULE = "apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher"
+MODULE = (
+	"apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher"
+)
 BATCH = "Receivable Closing Batch"
 AMOUNTS = ("invoiced", "paid", "credit_note", "outstanding")
 
@@ -36,7 +40,9 @@ AMOUNTS = ("invoiced", "paid", "credit_note", "outstanding")
 def stored(closing):
 	"""The stored vouchers of a closing, with their amounts to the cent."""
 	return {
-		(row.party, row.account, row.voucher_type, row.voucher_no): tuple(flt(row[field], 2) for field in AMOUNTS)
+		(row.party, row.account, row.voucher_type, row.voucher_no): tuple(
+			flt(row[field], 2) for field in AMOUNTS
+		)
 		for row in frappe.get_all(RCB, filters={"receivable_closing_voucher": closing.name}, fields=["*"])
 	}
 
@@ -45,7 +51,9 @@ def from_whole_ledger(closing_date):
 	"""What a closing on the date stores when it reads the whole ledger, with no closing before it."""
 	report = ClosingReceivablePayableReport({"company": COMPANY, "report_date": closing_date})
 	return {
-		(row.party, row.party_account, row.voucher_type, row.voucher_no): tuple(flt(row[field], 2) for field in AMOUNTS)
+		(row.party, row.party_account, row.voucher_type, row.voucher_no): tuple(
+			flt(row[field], 2) for field in AMOUNTS
+		)
 		for row in report.get_open_vouchers()
 	}
 
@@ -70,7 +78,8 @@ class TestReceivableClosingJob(ReceivableClosingTestCase):
 			run_batch(closing.name, batch)
 		self.assertEqual(frappe.db.get_value(RCV, closing.name, "status"), "Completed")
 		self.assertEqual(
-			frappe.get_all(BATCH, filters={"parent": closing.name}, pluck="parties", order_by="idx"), [2, 2, 1]
+			frappe.get_all(BATCH, filters={"parent": closing.name}, pluck="parties", order_by="idx"),
+			[2, 2, 1],
 		)
 		self.assertEqual(stored(closing), from_whole_ledger(closing.closing_date))
 
@@ -146,3 +155,45 @@ class TestReceivableClosingJob(ReceivableClosingTestCase):
 		yearly = make_closing("2016-03-31", closing_type="Yearly", fiscal_year="_RCV FY1")
 		self.assertEqual(yearly.previous_closing, monthly.name)
 		self.assertEqual(stored(yearly), from_whole_ledger("2016-03-31"))
+
+	def test_a_closing_from_one_before_a_late_link_equals_the_whole_ledger(self):
+		(customer,) = self.make_customers(1)
+		advance = make_advance(customer, 300, "2015-06-10")
+		reconcile(advance, make_invoice(customer, 300, "2015-07-05"))
+		june = make_closing("2015-06-30")
+		july = make_closing("2015-07-31")
+
+		self.assertEqual(stored(june), from_whole_ledger("2015-06-30"))
+		self.assertEqual(stored(july), from_whole_ledger("2015-07-31"))
+		self.assertEqual(stored(july), {})
+
+	def test_repair_corrects_closings_built_with_a_late_link_left_on_the_payment(self):
+		a, b = self.make_customers(2)
+		advance = make_advance(a, 300, "2015-06-10")
+		reconcile(advance, make_invoice(a, 300, "2015-07-05"))
+		make_invoice(b, 100, "2015-06-05")
+		with patch.object(ClosingReceivablePayableReport, "move_advance_links"):
+			june = make_closing("2015-06-30")
+			july = make_closing("2015-07-31")
+			august = make_closing("2015-08-31")
+		self.assertNotEqual(stored(july), from_whole_ledger("2015-07-31"))
+
+		repair_advance_links(COMPANY)
+
+		for closing, date in ((june, "2015-06-30"), (july, "2015-07-31"), (august, "2015-08-31")):
+			self.assertEqual(stored(closing), from_whole_ledger(date))
+		repaired = [stored(closing) for closing in (june, july, august)]
+		repair_advance_links(COMPANY)
+		self.assertEqual([stored(closing) for closing in (june, july, august)], repaired)
+
+	def test_repair_leaves_customers_without_a_late_link_alone(self):
+		(customer,) = self.make_customers(1)
+		make_invoice(customer, 100, "2015-06-05")
+		closing = make_closing("2015-06-30")
+		names = frappe.get_all(RCB, {"receivable_closing_voucher": closing.name}, pluck="name")
+
+		repair_advance_links(COMPANY)
+
+		self.assertEqual(
+			frappe.get_all(RCB, {"receivable_closing_voucher": closing.name}, pluck="name"), names
+		)

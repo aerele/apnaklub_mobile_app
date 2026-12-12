@@ -1,8 +1,8 @@
 """Replace the per-customer closings with voucher level ones.
 
 The old closings are deleted with their rows and child table, and the old indexes are dropped, including the
-unique key that allowed one row per customer and account. No closing is made here: they are made in the background once
-Use Receivable Closing in AR Report is ticked in Apnaklub Settings.
+unique key that allowed one row per customer and account. No closing is made here: they are made in the
+background once a closing type is ticked in Apnaklub Settings.
 """
 
 import frappe
@@ -26,4 +26,3 @@ def execute():
 	if frappe.db.table_exists(OLD_CHILD):
 		frappe.db.delete(OLD_CHILD)
 	frappe.delete_doc("DocType", OLD_CHILD, force=True, ignore_missing=True)
-

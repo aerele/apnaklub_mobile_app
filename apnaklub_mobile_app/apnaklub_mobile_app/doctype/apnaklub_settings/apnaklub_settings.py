@@ -4,7 +4,9 @@
 import frappe
 from frappe.model.document import Document
 
-CLOSING_MODULE = "apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher"
+CLOSING_MODULE = (
+	"apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher"
+)
 
 
 class ApnaklubSettings(Document):
@@ -16,4 +18,6 @@ class ApnaklubSettings(Document):
 		]
 		if ticked:
 			# the closings are built in the background, the settings save is not held up by them
-			frappe.enqueue(f"{CLOSING_MODULE}.create_monthly_closings", queue="long", enqueue_after_commit=True)
+			frappe.enqueue(
+				f"{CLOSING_MODULE}.create_monthly_closings", queue="long", enqueue_after_commit=True
+			)

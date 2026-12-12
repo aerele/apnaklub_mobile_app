@@ -6,7 +6,7 @@ import inspect
 from erpnext.accounts.report.accounts_receivable.accounts_receivable import ReceivablePayableReport
 from frappe.tests.utils import FrappeTestCase
 
-# sha256 of each method's source in ERPNext 14.92.15
+# sha256 of each method's source in ERPNext 14.92.14
 MIRRORED_METHODS = {
 	"get_data": "17fc9b9fbb642f461ce188de04805978204a81e197745b8d54274171f957c4cd",
 	"init_voucher_balance": "39e26f586cf818ac6e025f5d93832a33835c07bf7faef55e696984825ed01216",

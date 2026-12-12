@@ -347,6 +347,24 @@ def make_advance(customer, amount, date, account=DEBTORS):
 	return doc
 
 
+def reconcile(payment, invoice):
+	"""Allocate an unallocated payment to an invoice with the Payment Reconciliation tool."""
+	tool = frappe.get_doc(
+		{
+			"doctype": "Payment Reconciliation",
+			"company": COMPANY,
+			"party_type": "Customer",
+			"party": payment.party,
+			"receivable_payable_account": payment.paid_from,
+		}
+	)
+	tool.get_unreconciled_entries()
+	payments = [row.as_dict() for row in tool.payments if row.reference_name == payment.name]
+	invoices = [row.as_dict() for row in tool.invoices if row.invoice_number == invoice.name]
+	tool.allocate_entries(frappe._dict(payments=payments, invoices=invoices))
+	tool.reconcile()
+
+
 def purge_transactions():
 	"""Delete the test company's transactions, closings and closing balances."""
 	closings = frappe.get_all(RCV, filters={"company": COMPANY}, pluck="name")
