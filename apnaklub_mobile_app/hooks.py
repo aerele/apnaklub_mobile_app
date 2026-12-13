@@ -20,7 +20,7 @@ doctype_js = {
 	"Bin": "apnaklub_mobile_app/customizations/bin/bin.js",
 }
 
-after_install = "apnaklub_mobile_app.migrate.after_install"
+after_install = "apnaklub_mobile_app.install.after_install"
 
 doc_events = {
 	"Purchase Order": {
