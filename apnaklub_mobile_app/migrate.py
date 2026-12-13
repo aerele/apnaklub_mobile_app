@@ -7,7 +7,8 @@ from frappe.database.schema import DbColumn
 from frappe.utils import cstr, flt
 
 
-def after_migrate():
+def after_install():
+	"""Create the app's custom fields and property setters on a new site; later changes ship as patches."""
 	with fixed_decimal_default_check():
 		create_custom_fields()
 		create_property_setter()
