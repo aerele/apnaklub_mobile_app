@@ -55,13 +55,10 @@ def my_update_status(status, name):
 		on_close(po)
 	if status == "Submitted":
 		po = frappe.get_doc("Purchase Order", name)
-		fiscal_year = get_fiscal_year(po.transaction_date, as_dict=True)
-		po_budgeting = frappe.get_all(
-			"PO Budgeting",
-			filters={"department": po.custom_department, "custom_fiscal_year": fiscal_year["name"]},
-			fields=["name"],
-		)
-		doc = frappe.get_doc("PO Budgeting", po_budgeting[0]["name"])
+		budgeting_name = get_po_budgeting_name(po)
+		if not budgeting_name:
+			return
+		doc = frappe.get_doc("PO Budgeting", budgeting_name)
 		# doc2 = frappe.get_doc("Purchase Order Budgeting", "Purchase Order Budgeting")
 		d = get_budget_row(doc, po.transaction_date)
 		if d:
@@ -81,12 +78,12 @@ def on_update_after_submit(self, method):
 	if self.custom_po_budgeting_enable == 1:
 		if not po_budgeting_enabled():
 			frappe.throw(_("Please enable PO Budgeting in Accounts Settings"))
+	if not po_budgeting_enabled():
+		return
 	if self.status == "To Receive and Bill" and self.workflow_state == "Approved":
 		if self.custom_po_budgeting_enable == 0:
 			po_budget_amount(self)
 			self.reload()
-	if not po_budgeting_enabled():
-		return
 	calculate_total(self)
 	if self.status == "To Receive and Bill" and self.workflow_state == "Approved":
 		if self.custom_po_budgeting_enable == 0:
@@ -99,13 +96,10 @@ def on_update_after_submit(self, method):
 
 def po_budget_amount(self):
 	try:
-		fiscal_year = get_fiscal_year(self.transaction_date, as_dict=True)
-		po_budgeting = frappe.get_all(
-			"PO Budgeting",
-			filters={"department": self.custom_department, "custom_fiscal_year": fiscal_year["name"]},
-			fields=["name"],
-		)
-		doc = frappe.get_doc("PO Budgeting", po_budgeting[0]["name"])
+		budgeting_name = get_po_budgeting_name(self)
+		if not budgeting_name:
+			return
+		doc = frappe.get_doc("PO Budgeting", budgeting_name)
 		# doc2 = frappe.get_doc("Purchase Order Budgeting", "Purchase Order Budgeting")
 
 		bill_amount = flt(self.grand_total) * (self.per_billed / 100 if self.per_billed != 0.0 else 1.0)
@@ -145,8 +139,8 @@ def po_budget_amount(self):
 	# 			d2.utilized_amount -= adjustment
 	# doc2.reload()
 	# doc2.save(ignore_permissions=True)
-	except Exception as e:
-		frappe.log_error(f"Error in status_change: {e!s}", "PO Budgeting")
+	except Exception:
+		log_budget_error(self, "Budget update")
 
 
 def calculate_total(self):
@@ -184,13 +178,10 @@ def on_update(self, method):
 		second_budget_approval(self, method)
 
 	try:
-		fiscal_year = get_fiscal_year(self.transaction_date, as_dict=True)
-		po_budgeting = frappe.get_all(
-			"PO Budgeting",
-			filters={"department": self.custom_department, "custom_fiscal_year": fiscal_year["name"]},
-			fields=["name"],
-		)
-		doc = frappe.get_doc("PO Budgeting", po_budgeting[0]["name"])
+		budgeting_name = get_po_budgeting_name(self)
+		if not budgeting_name:
+			return
+		doc = frappe.get_doc("PO Budgeting", budgeting_name)
 		# doc2 = frappe.get_doc("Purchase Order Budgeting", "Purchase Order Budgeting")
 
 		if self.status == "To Receive and Bill" and self.workflow_state == "Approved":
@@ -219,8 +210,8 @@ def on_update(self, method):
 			# doc2.reload()
 			# doc2.save(ignore_permissions=True)
 
-	except Exception as e:
-		frappe.log_error(f"Error in status_change: {e!s}", "PO Budgeting")
+	except Exception:
+		log_budget_error(self, "Budget booking")
 
 
 @frappe.whitelist()
@@ -295,13 +286,10 @@ def on_close(self):
 	try:
 		if self.custom_po_budgeting_enable == 0:
 			return
-		fiscal_year = get_fiscal_year(self.transaction_date, as_dict=True)
-		po_budgeting = frappe.get_all(
-			"PO Budgeting",
-			filters={"department": self.custom_department, "custom_fiscal_year": fiscal_year["name"]},
-			fields=["name"],
-		)
-		doc = frappe.get_doc("PO Budgeting", po_budgeting[0]["name"])
+		budgeting_name = get_po_budgeting_name(self)
+		if not budgeting_name:
+			return
+		doc = frappe.get_doc("PO Budgeting", budgeting_name)
 		# doc2 = frappe.get_doc("Purchase Order Budgeting", "Purchase Order Budgeting")
 
 		bill_amount = flt(self.grand_total) * (self.per_billed / 100 if self.per_billed != 0.0 else 1.0)
@@ -337,8 +325,8 @@ def on_close(self):
 			# 			d2.utilized_amount -= adjustment
 			# doc2.reload()
 			# doc2.save(ignore_permissions=True)
-	except Exception as e:
-		frappe.log_error(f"Error in status_change: {e!s}", "PO Budgeting")
+	except Exception:
+		log_budget_error(self, "Close")
 
 
 @frappe.whitelist()
@@ -347,13 +335,10 @@ def reopen_po(self):
 	try:
 		if po_budgeting_enabled():
 			frappe.db.set_value("Purchase Order", self.name, "custom_po_budgeting_enable", 1)
-		fiscal_year = get_fiscal_year(self.transaction_date, as_dict=True)
-		po_budgeting = frappe.get_all(
-			"PO Budgeting",
-			filters={"department": self.custom_department, "custom_fiscal_year": fiscal_year["name"]},
-			fields=["name"],
-		)
-		doc = frappe.get_doc("PO Budgeting", po_budgeting[0]["name"])
+		budgeting_name = get_po_budgeting_name(self)
+		if not budgeting_name:
+			return
+		doc = frappe.get_doc("PO Budgeting", budgeting_name)
 		bill_amount = flt(self.grand_total) * (self.per_billed / 100 if self.per_billed != 0.0 else 1.0)
 		if self.status == "To Receive and Bill" and self.custom_reopen == "1":
 			frappe.db.set_value("Purchase Order", self.name, "custom_reopen", 2)
@@ -385,8 +370,8 @@ def reopen_po(self):
 			# 			d2.utilized_amount += adjustment
 			# doc2.reload()
 			# doc2.save(ignore_permissions=True)
-	except Exception as e:
-		frappe.log_error(f"Error in status_change: {e!s}", "PO Budgeting")
+	except Exception:
+		log_budget_error(self, "Re-open")
 
 
 def on_cancel(self, method):
@@ -395,13 +380,10 @@ def on_cancel(self, method):
 	if not po_budgeting_enabled():
 		return
 	try:
-		fiscal_year = get_fiscal_year(self.transaction_date, as_dict=True)
-		po_budgeting = frappe.get_all(
-			"PO Budgeting",
-			filters={"department": self.custom_department, "custom_fiscal_year": fiscal_year["name"]},
-			fields=["name"],
-		)
-		doc = frappe.get_doc("PO Budgeting", po_budgeting[0]["name"])
+		budgeting_name = get_po_budgeting_name(self)
+		if not budgeting_name:
+			return
+		doc = frappe.get_doc("PO Budgeting", budgeting_name)
 		# doc2 = frappe.get_doc("Purchase Order Budgeting", "Purchase Order Budgeting")
 		if self.status == "Cancelled":
 			d = get_budget_row(doc, self.transaction_date)
@@ -422,8 +404,8 @@ def on_cancel(self, method):
 			# doc2.reload()
 			# doc2.save(ignore_permissions=True)
 
-	except Exception as e:
-		frappe.log_error(f"Error in status_change: {e!s}", "PO Budgeting")
+	except Exception:
+		log_budget_error(self, "Cancel")
 
 
 def first_budget_approval(self, method):
@@ -616,17 +598,32 @@ def get_users_with_role(role, txt):
 
 def get_po_budgeting_for_approval(po):
 	"""The department's PO Budgeting for the PO's fiscal year, or a clear error."""
-	fiscal_year = get_fiscal_year(po.transaction_date, as_dict=True)
-	name = frappe.db.get_value(
-		"PO Budgeting", {"department": po.custom_department, "custom_fiscal_year": fiscal_year["name"]}
-	)
+	name = get_po_budgeting_name(po)
 	if not name:
+		fiscal_year = get_fiscal_year(po.transaction_date, as_dict=True)
 		frappe.throw(
 			_(
 				"No PO Budgeting found for department {0} for fiscal year {1}. Please contact the Accounts Team."
 			).format(po.custom_department, fiscal_year["name"])
 		)
 	return frappe.get_doc("PO Budgeting", name)
+
+
+def get_po_budgeting_name(po):
+	"""Name of the PO Budgeting for the PO's department and fiscal year, or None if there is none."""
+	fiscal_year = get_fiscal_year(po.transaction_date, as_dict=True)
+	return frappe.db.get_value(
+		"PO Budgeting", {"department": po.custom_department, "custom_fiscal_year": fiscal_year["name"]}
+	)
+
+
+def log_budget_error(po, action):
+	"""Log an unexpected budget error with the PO and the traceback."""
+	frappe.log_error(
+		title=f"PO Budgeting: {action} failed for {po.name}",
+		reference_doctype="Purchase Order",
+		reference_name=po.name,
+	)
 
 
 def get_budget_row(budgeting, date):
