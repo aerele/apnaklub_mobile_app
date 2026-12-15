@@ -1,4 +1,4 @@
-"""PO budget flow: deduction on approval, over-budget block, refund on cancel, switch off."""
+"""PO budget flow: deduction on approval, over-budget block, refund on cancel, switch off, missing budget."""
 from contextlib import contextmanager
 
 import frappe
@@ -7,9 +7,14 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import flt, nowdate
 
+from apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order import (
+	my_update_status,
+	on_update_after_submit,
+)
 from apnaklub_mobile_app.apnaklub_mobile_app.doctype.po_budgeting.po_budgeting import update_po_budget
 
 DEPARTMENT_NAME = "PO Budget Test Dept"
+NO_BUDGET_DEPARTMENT_NAME = "PO Budget Test Dept Without Budget"
 SUPPLIER = "PO Budget Test Supplier"
 ITEM = "PO-BUDGET-TEST-ITEM"
 MONTHLY_BUDGET = 10000
@@ -24,6 +29,7 @@ class TestPOBudget(FrappeTestCase):
 		cls.company = frappe.db.get_value("Company", {}, "name")
 		cls.warehouse = frappe.db.get_value("Warehouse", {"company": cls.company, "is_group": 0}, "name")
 		cls.department = make_department(cls.company)
+		cls.department_without_budget = make_department(cls.company, NO_BUDGET_DEPARTMENT_NAME)
 		make_supplier()
 		make_item()
 		make_po_budgeting(cls.department)
@@ -89,7 +95,35 @@ class TestPOBudget(FrappeTestCase):
 		self.assertTrue(any("tabPO Budget`" in q for q in queries), "the month rows were not read at all")
 		self.assertFalse([q for q in queries if "tabBudget Utilized" in q])
 
-	def make_po(self, rate):
+	def test_update_after_submit_without_po_budgeting(self):
+		set_po_budgeting(False)
+		po = self.make_approved_po(rate=4000, department=self.department_without_budget)
+		existing_error_logs = frappe.db.count("Error Log")
+
+		on_update_after_submit(po, None)
+		self.assertEqual(frappe.db.count("Error Log"), existing_error_logs)
+
+	def test_cancel_po_without_po_budgeting(self):
+		set_po_budgeting(False)
+		po = self.make_approved_po(rate=4000, department=self.department_without_budget)
+		set_po_budgeting(True)
+		existing_error_logs = frappe.db.count("Error Log")
+
+		po.reload()
+		po.cancel()
+		self.assertEqual(po.docstatus, 2)
+		self.assertEqual(frappe.db.count("Error Log"), existing_error_logs)
+
+	def test_close_po_after_po_budgeting_is_removed(self):
+		po = self.make_approved_po(rate=4000)
+		frappe.db.set_value("PO Budgeting", self.department, "department", "_Test Other Department")
+		existing_error_logs = frappe.db.count("Error Log")
+
+		my_update_status("Closed", po.name)
+		self.assertEqual(frappe.db.get_value("Purchase Order", po.name, "status"), "Closed")
+		self.assertEqual(frappe.db.count("Error Log"), existing_error_logs)
+
+	def make_po(self, rate, department=None):
 		po = frappe.new_doc("Purchase Order")
 		po.update(
 			dict(
@@ -97,7 +131,7 @@ class TestPOBudget(FrappeTestCase):
 				supplier=SUPPLIER,
 				transaction_date=nowdate(),
 				schedule_date=nowdate(),
-				custom_department=self.department,
+				custom_department=department or self.department,
 				workflow_state="Approved",
 			)
 		)
@@ -113,9 +147,9 @@ class TestPOBudget(FrappeTestCase):
 		)
 		return po
 
-	def make_approved_po(self, rate):
+	def make_approved_po(self, rate, department=None):
 		"""Submitted with workflow state Approved: status becomes To Receive and Bill."""
-		po = self.make_po(rate).insert()
+		po = self.make_po(rate, department).insert()
 		po.submit()
 		return po
 
@@ -183,12 +217,12 @@ def ensure_production_only_fields():
 		frappe.get_doc({"doctype": "Workflow State", "workflow_state_name": "Approved"}).insert()
 
 
-def make_department(company):
-	name = frappe.db.get_value("Department", {"department_name": DEPARTMENT_NAME})
+def make_department(company, department_name=DEPARTMENT_NAME):
+	name = frappe.db.get_value("Department", {"department_name": department_name})
 	if name:
 		return name
 	department = frappe.new_doc("Department")
-	department.update(dict(department_name=DEPARTMENT_NAME, company=company))
+	department.update(dict(department_name=department_name, company=company))
 	return department.insert().name
 
 
