@@ -6,7 +6,7 @@ frappe.ui.form.on("Purchase Receipt", {
 				frappe.db.get_value(
 					"Delivery Note",
 					frm.doc.inter_company_reference,
-					["set_target_warehouse", "pick_list"],
+					"set_target_warehouse",
 					function (r) {
 						if (r.set_target_warehouse) {
 							frm.set_value("set_from_warehouse", r.set_target_warehouse);

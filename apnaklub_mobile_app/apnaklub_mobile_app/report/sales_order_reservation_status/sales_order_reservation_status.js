@@ -57,10 +57,7 @@ frappe.query_reports["Sales Order Reservation Status"] = {
 		value = default_formatter(value, row, column, data);
 		// a Data column, so the report does not need read access to Pick List; shown as a link here
 		if (column.fieldname === "pick_list" && data && data.pick_list) {
-			const name = data.pick_list;
-			value = `<a href="/app/pick-list/${encodeURIComponent(name)}">${frappe.utils.escape_html(
-				name
-			)}</a>`;
+			value = frappe.utils.get_form_link("Pick List", data.pick_list, true);
 		}
 		// the cell value stays the item count (sort, filter), the button opens the items dialog
 		if (column.fieldname === "items" && data && data.sales_order) {

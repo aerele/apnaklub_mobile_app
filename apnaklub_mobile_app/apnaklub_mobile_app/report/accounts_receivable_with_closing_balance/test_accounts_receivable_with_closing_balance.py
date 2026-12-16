@@ -13,7 +13,7 @@ import frappe
 from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
 from erpnext.accounts.report.accounts_receivable.accounts_receivable import execute as core_execute
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, flt, now_datetime
 
 from apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher import (
@@ -42,6 +42,7 @@ GROUP, CHILD_GROUP = "_ARC Group", "_ARC Group Child"
 TERRITORY, CHILD_TERRITORY = "_ARC Territory", "_ARC Territory Child"
 TERMS = "_ARC Terms"
 PARTNER = "_ARC Partner"
+LIMITED_USER = "arc-limited@example.com"
 SETTINGS = ("use_monthly_receivable_closing", "use_yearly_receivable_closing")
 RECONCILIATION = "erpnext.accounts.doctype.payment_reconciliation.payment_reconciliation"
 RCV, RCB = "Receivable Closing Voucher", "Receivable Closing Balance"
@@ -63,7 +64,7 @@ DATES = (
 )
 
 
-class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
+class TestAccountsReceivableWithClosingBalance(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		# cleanups run last-in-first-out: registered before the base class's rollback, this runs after it
@@ -464,6 +465,48 @@ class TestAccountsReceivableWithClosingBalance(FrappeTestCase):
 			with self.subTest(extra):
 				self.assert_equal_to_core(report_date="2015-07-15", **extra)
 
+	def test_invoice_terms_partner_and_many_territories_equal_core(self):
+		first, second, third = self.make_filter_documents()
+		self.close("2015-06-30")
+		make_invoice(third, 70, "2015-07-04", sales_partner=PARTNER, payment_terms_template=TERMS)
+		# v16 follows the partner of the invoice, which an invoice takes from its customer's default
+		partner_parties = set(
+			frappe.get_all("Sales Invoice", {"sales_partner": PARTNER, "docstatus": 1}, pluck="customer")
+		)
+		self.assertIn(third, partner_parties)
+		self.assertNotIn(second, partner_parties)
+		cases = (
+			({"sales_partner": PARTNER}, partner_parties),
+			({"payment_terms_template": TERMS}, {first, third}),
+			({"payment_terms_template": TERMS, "party": [third]}, {third}),
+			({"territory": [CHILD_TERRITORY, TERRITORY]}, {first, second}),
+			({"territory": f"{CHILD_TERRITORY}, {TERRITORY}"}, {first, second}),
+		)
+		for extra, parties in cases:
+			with self.subTest(extra):
+				report = self.assert_equal_to_core(report_date="2015-07-15", **extra)
+				self.assertEqual({row.party for row in as_rows((None, report.data))}, parties)
+
+	def test_a_user_limited_to_a_customer_sees_only_its_rows_as_core(self):
+		first, second, _third = self.make_filter_documents()
+		self.close("2015-06-30")
+		make_payment(self.invoices[second], "2015-07-02", 100)
+		make_invoice(first, 90, "2015-07-03")
+		make_limited_user(first)
+		self.addCleanup(delete_limited_user)
+
+		frappe.set_user(LIMITED_USER)
+		report = self.assert_equal_to_core(report_date="2015-07-15")
+		self.assertEqual({row.party for row in as_rows((None, report.data))}, {first})
+
+		frappe.set_user("Administrator")
+		make_limited_user(second)
+		frappe.set_user(LIMITED_USER)
+		for extra, parties in (({}, {first, second}), ({"party": [second]}, {second})):
+			with self.subTest(extra):
+				report = self.assert_equal_to_core(report_date="2015-07-15", **extra)
+				self.assertEqual({row.party for row in as_rows((None, report.data))}, parties)
+
 	def test_filters_a_closing_cannot_answer_give_the_core_report(self):
 		self.make_documents()
 		self.close("2015-06-30")
@@ -765,6 +808,31 @@ def make_customer_tree_masters():
 	).insert()
 
 
+def make_limited_user(customer):
+	"""An Accounts User limited to one customer by a user permission."""
+	if not frappe.db.exists("User", LIMITED_USER):
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": LIMITED_USER,
+				"first_name": "ARC Limited",
+				"send_welcome_email": 0,
+				"roles": [{"role": "Accounts User"}],
+			}
+		).insert(ignore_permissions=True)
+	frappe.get_doc(
+		{"doctype": "User Permission", "user": LIMITED_USER, "allow": "Customer", "for_value": customer}
+	).insert(ignore_permissions=True)
+	frappe.db.commit()  # nosemgrep
+
+
+def delete_limited_user():
+	frappe.set_user("Administrator")
+	frappe.db.delete("User Permission", {"user": LIMITED_USER})
+	frappe.delete_doc("User", LIMITED_USER, force=True, ignore_missing=True)
+	frappe.db.commit()  # nosemgrep
+
+
 def make_customers(count, start=1):
 	names = []
 	for i in range(start, start + count):
@@ -923,6 +991,8 @@ def unreconcile(payment, invoice):
 				for row in frappe.get_doc(
 					{
 						"doctype": "Unreconcile Payment",
+						# v16 lists the allocations only for a given company
+						"company": COMPANY,
 						"voucher_type": "Payment Entry",
 						"voucher_no": payment.name,
 					}

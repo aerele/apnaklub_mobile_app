@@ -17,7 +17,6 @@ doctype_js = {
 	"Purchase Invoice": "apnaklub_mobile_app/customizations/purchase_invoice/purchase_invoice.js",
 	"Payment Entry": "apnaklub_mobile_app/customizations/payment_entry/payment_entry.js",
 	"Delivery Note": "public/js/doctype_js/delivery_note.js",
-	"Bin": "apnaklub_mobile_app/customizations/bin/bin.js",
 }
 
 after_install = "apnaklub_mobile_app.install.after_install"
@@ -57,6 +56,20 @@ doc_events = {
 	"Sales Invoice": {
 		"validate": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.sales_invoice.validate",
 	},
+	"Buying Settings": {
+		"validate": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.follow_selling_negative_rates",
+	},
+	"Selling Settings": {
+		"on_update": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.sync_negative_rates_to_buying",
+	},
+	"Material Request": {
+		"before_submit": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.validate_negative_rates",
+		"before_cancel": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.validate_negative_rates",
+	},
+	"Subcontracting Receipt": {
+		"before_submit": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.validate_negative_rates",
+		"before_cancel": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.validate_negative_rates",
+	},
 	"Stock Entry": {
 		"validate": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.stock_entry.validate",
 	},
@@ -76,6 +89,7 @@ doc_events = {
 
 override_whitelisted_methods = {
 	"erpnext.stock.doctype.pick_list.pick_list.create_delivery_note": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.pick_list.create_delivery_note",
+	"erpnext.stock.doctype.pick_list.pick_list.create_delivery": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.pick_list.create_delivery",
 	"erpnext.buying.doctype.purchase_order.purchase_order.update_status": "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order.my_update_status",
 }
 fixtures = [
@@ -177,17 +191,25 @@ scheduler_events = {
 # ---------------
 # Override standard doctype classes
 
+# apnaklub's over-limit check runs inside core's own StatusUpdater.validate_qty, on every path core checks
+STATUS_UPDATER_EXTENSION = "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.ApnaklubStatusUpdater"
+extend_doctype_class = {
+	doctype: [STATUS_UPDATER_EXTENSION]
+	for doctype in (
+		"Sales Order",
+		"Delivery Note",
+		"Sales Invoice",
+		"Purchase Order",
+		"Purchase Receipt",
+		"Purchase Invoice",
+		"Material Request",
+		"Pick List",
+	)
+}
+
 override_doctype_class = {
 	# "ToDo": "custom_app.overrides.CustomToDo"
 }
-
-from erpnext.controllers.status_updater import StatusUpdater
-
-from apnaklub_mobile_app.apnaklub_mobile_app.customizations.purchase_invoice.purchase_invoice import (
-	validate_qty,
-)
-
-StatusUpdater.validate_qty = validate_qty
 
 # Document Events
 # ---------------

@@ -8,7 +8,7 @@ class purges the masters when it ends.
 import frappe
 from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime
 
 from apnaklub_mobile_app.apnaklub_mobile_app.doctype.receivable_closing_voucher.receivable_closing_voucher import (
@@ -45,7 +45,7 @@ TRANSACTIONS = {
 }
 
 
-class ReceivableClosingTestCase(FrappeTestCase):
+class ReceivableClosingTestCase(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		# cleanups run last-in-first-out: registered before the base class's rollback, this runs after it
@@ -178,7 +178,9 @@ def make_period_closing(fiscal_year, posting_date):
 		{
 			"doctype": "Period Closing Voucher",
 			"transaction_date": posting_date,
-			"posting_date": posting_date,
+			# a closing from the start of the fiscal year to the date, the period v16 requires
+			"period_start_date": frappe.db.get_value("Fiscal Year", fiscal_year, "year_start_date"),
+			"period_end_date": posting_date,
 			"company": COMPANY,
 			"fiscal_year": fiscal_year,
 			"closing_account_head": make_closing_account(),

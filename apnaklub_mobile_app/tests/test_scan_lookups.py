@@ -1,10 +1,11 @@
 """Barcode scan: matched items' Item fields are read in one query, whatever the number of matches."""
+
 import json
 from types import SimpleNamespace
 
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from apnaklub_mobile_app.api.item import get_item_detail
 from apnaklub_mobile_app.tests.test_po_budget import record_queries
@@ -12,7 +13,7 @@ from apnaklub_mobile_app.tests.test_po_budget import record_queries
 PREFIX = "4400000000123"
 
 
-class TestScanLookups(FrappeTestCase):
+class TestScanLookups(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()

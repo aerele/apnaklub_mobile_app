@@ -1,7 +1,7 @@
 """Seed a fresh test site with the records the app's tests expect from the production-like test site."""
 
 import frappe
-from erpnext.setup.utils import before_tests as erpnext_before_tests
+from erpnext.setup.utils import enable_all_roles_and_domains, set_defaults_for_tests
 from erpnext.stock.doctype.stock_entry.stock_entry_utils import make_stock_entry
 from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
 from frappe.utils import add_days, now_datetime, nowdate
@@ -18,9 +18,10 @@ WAREHOUSE_TYPE = "Stores"
 
 
 def before_tests():
+	frappe.clear_cache()
 	if not frappe.db.a_row_exists("Company"):
 		complete_setup()
-	erpnext_before_tests()
+	prepare_test_site()
 	make_company()
 	make_warehouses()
 	make_bins()
@@ -48,6 +49,13 @@ def complete_setup():
 			"chart_of_accounts": "Standard",
 		}
 	)
+
+
+def prepare_test_site():
+	"""What ERPNext's before_tests did after setup; v16 keeps only its helpers."""
+	frappe.db.delete("Item Price")
+	enable_all_roles_and_domains()
+	set_defaults_for_tests()
 
 
 def make_company():

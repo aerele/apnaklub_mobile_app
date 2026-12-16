@@ -97,7 +97,7 @@ def get_pick_list_item_details():
 				"warehouse": request_data.get("warehouse"),
 				"main_item_code": request_data.get("main_item_code"),
 			},
-			["sum(picked_qty)", "sum(qty)"],
+			[{"SUM": "picked_qty"}, {"SUM": "qty"}],
 		)
 
 		batches = get_pick_list_batches(

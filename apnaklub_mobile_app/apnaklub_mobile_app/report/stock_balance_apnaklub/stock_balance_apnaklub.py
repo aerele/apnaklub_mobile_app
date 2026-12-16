@@ -10,11 +10,11 @@ import frappe
 from erpnext.stock.doctype.inventory_dimension.inventory_dimension import get_inventory_dimensions
 from erpnext.stock.doctype.warehouse.warehouse import apply_warehouse_filter
 from erpnext.stock.report.stock_ageing.stock_ageing import FIFOSlots, get_average_age
+from erpnext.stock.report.stock_balance.stock_balance import StockBalanceReport as CoreStockBalanceReport
 from erpnext.stock.utils import add_additional_uom_columns
 from frappe import _
-from frappe.query_builder import Order
 from frappe.query_builder.functions import Coalesce
-from frappe.utils import add_days, cint, date_diff, flt, getdate
+from frappe.utils import cint, date_diff, flt, getdate
 from frappe.utils.nestedset import get_descendants_of
 
 
@@ -39,6 +39,12 @@ def execute(filters: StockBalanceFilter | None = None):
 
 
 class StockBalanceReport:
+	# Read the opening from the last completed Stock Closing Entry with core's own logic, so the
+	# closing used, its filters and the ledger start date stay in step with core Stock Balance.
+	get_entries_from_stock_closing_balance = CoreStockBalanceReport.get_entries_from_stock_closing_balance
+	get_closing_balance_query = CoreStockBalanceReport.get_closing_balance_query
+	apply_closing_dimension_filters = CoreStockBalanceReport.apply_closing_dimension_filters
+
 	def __init__(self, filters: StockBalanceFilter | None) -> None:
 		self.filters = filters
 		self.from_date = getdate(filters.get("from_date"))
@@ -74,19 +80,22 @@ class StockBalanceReport:
 	def prepare_opening_data_from_closing_balance(self) -> None:
 		self.opening_data = frappe._dict({})
 
-		closing_balance = self.get_closing_balance()
-		if not closing_balance:
-			return
-
-		self.start_from = add_days(closing_balance[0].to_date, 1)
-		res = frappe.get_doc("Closing Stock Balance", closing_balance[0].name).get_prepared_data()
-
-		for entry in res.data:
-			entry = frappe._dict(entry)
-
+		for entry in self.get_entries_from_stock_closing_balance():
 			group_by_key = self.get_group_by_key(entry)
 			if group_by_key not in self.opening_data:
-				self.opening_data.setdefault(group_by_key, entry)
+				self.opening_data.setdefault(group_by_key, self.get_opening_from_closing_balance(entry))
+
+	@staticmethod
+	def get_opening_from_closing_balance(entry):
+		# Stock Closing Balance keeps the closing qty and value as actual_qty and stock_value_difference
+		# and the FIFO queue as JSON, the way core Stock Balance reads them.
+		return entry.update(
+			{
+				"bal_qty": entry.actual_qty,
+				"bal_val": entry.stock_value_difference,
+				"fifo_queue": frappe.parse_json(entry.fifo_queue) or [],
+			}
+		)
 
 	def prepare_new_data(self):
 		self.item_warehouse_map = self.get_item_warehouse_map()
@@ -232,31 +241,6 @@ class StockBalanceReport:
 				group_by_key.append(row.get(fieldname))
 
 		return tuple(group_by_key)
-
-	def get_closing_balance(self) -> list[dict[str, Any]]:
-		if self.filters.get("ignore_closing_balance"):
-			return []
-
-		table = frappe.qb.DocType("Closing Stock Balance")
-
-		query = (
-			frappe.qb.from_(table)
-			.select(table.name, table.to_date)
-			.where(
-				(table.docstatus == 1)
-				& (table.company == self.filters.company)
-				& (table.to_date <= self.from_date)
-				& (table.status == "Completed")
-			)
-			.orderby(table.to_date, order=Order.desc)
-			.limit(1)
-		)
-
-		for fieldname in ["warehouse", "item_code", "item_group", "warehouse_type"]:
-			if self.filters.get(fieldname):
-				query = query.where(table[fieldname] == self.filters.get(fieldname))
-
-		return query.run(as_dict=True)
 
 	def prepare_stock_ledger_entries(self):
 		sle = frappe.qb.DocType("Stock Ledger Entry")

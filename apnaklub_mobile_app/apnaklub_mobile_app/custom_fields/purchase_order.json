@@ -78,7 +78,7 @@
             "fieldtype": "Link",
             "label": "Department",
             "fieldname": "custom_department",
-            "insert_after": "get_items_from_open_material_requests",
+            "insert_after": "order_confirmation_date",
             "options": "Department",
             "module": "Apnaklub Mobile App"
         },

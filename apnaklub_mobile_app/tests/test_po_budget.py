@@ -1,11 +1,13 @@
 """PO budget flow: deduction on approval, over-budget block, refund on cancel, switch off, missing budget."""
+
 from contextlib import contextmanager
 
 import frappe
 from erpnext.accounts.utils import get_fiscal_year
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils import flt, nowdate
+from frappe.utils.nestedset import get_root_of
 
 from apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order import (
 	my_update_status,
@@ -16,11 +18,12 @@ from apnaklub_mobile_app.apnaklub_mobile_app.doctype.po_budgeting.po_budgeting i
 DEPARTMENT_NAME = "PO Budget Test Dept"
 NO_BUDGET_DEPARTMENT_NAME = "PO Budget Test Dept Without Budget"
 SUPPLIER = "PO Budget Test Supplier"
+SUPPLIER_GROUP = "_Test Supplier Group"
 ITEM = "PO-BUDGET-TEST-ITEM"
 MONTHLY_BUDGET = 10000
 
 
-class TestPOBudget(FrappeTestCase):
+class TestPOBudget(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
@@ -229,8 +232,21 @@ def make_department(company, department_name=DEPARTMENT_NAME):
 def make_supplier():
 	if not frappe.db.exists("Supplier", SUPPLIER):
 		frappe.get_doc(
-			{"doctype": "Supplier", "supplier_name": SUPPLIER, "supplier_group": "All Supplier Groups"}
+			{"doctype": "Supplier", "supplier_name": SUPPLIER, "supplier_group": make_supplier_group()}
 		).insert()
+
+
+def make_supplier_group():
+	"""A non-group Supplier Group for test Suppliers: a Supplier may not use a group one."""
+	if not frappe.db.exists("Supplier Group", SUPPLIER_GROUP):
+		frappe.get_doc(
+			{
+				"doctype": "Supplier Group",
+				"supplier_group_name": SUPPLIER_GROUP,
+				"parent_supplier_group": get_root_of("Supplier Group"),
+			}
+		).insert()
+	return SUPPLIER_GROUP
 
 
 def make_item():

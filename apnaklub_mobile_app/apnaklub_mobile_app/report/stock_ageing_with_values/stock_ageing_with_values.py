@@ -6,6 +6,7 @@ from operator import itemgetter
 
 import frappe
 from erpnext.stock.doctype.serial_no.serial_no import get_serial_nos
+from erpnext.stock.serial_batch_bundle import get_serial_nos_from_bundle
 from frappe import _
 from frappe.utils import cint, date_diff, flt
 
@@ -245,6 +246,8 @@ class FIFOSlots:
 		stock_ledger_entries = self.sle
 
 		_system_settings = frappe.get_cached_doc("System Settings")
+		# read before the ledger is streamed: no other query can run while the cursor is open
+		bundle_serial_nos = self.__get_bundle_serial_nos() if stock_ledger_entries is None else {}
 		with frappe.db.unbuffered_cursor():
 			if stock_ledger_entries is None:
 				stock_ledger_entries = self.__get_stock_ledger_entries()
@@ -257,7 +260,7 @@ class FIFOSlots:
 					prev_balance_qty = self.item_details[key].get("qty_after_transaction", 0)
 					d.actual_qty = flt(d.qty_after_transaction) - flt(prev_balance_qty)
 
-				serial_nos = get_serial_nos(d.serial_no) if d.serial_no else []
+				serial_nos = self.__get_row_serial_nos(d, bundle_serial_nos)
 
 				if d.actual_qty > 0:
 					self.__compute_incoming_stock(d, fifo_queue, transferred_item_key, serial_nos)
@@ -423,15 +426,23 @@ class FIFOSlots:
 				sle.voucher_no,
 				sle.serial_no,
 				sle.batch_no,
+				sle.serial_and_batch_bundle,
 				sle.qty_after_transaction,
 				sle.warehouse,
 			)
-			.where(
-				(sle.item_code == item.name)
-				& (sle.company == self.filters.get("company"))
-				& (sle.posting_date <= self.filters.get("to_date"))
-				& (sle.is_cancelled != 1)
-			)
+		)
+		sle_query = self.__filter_stock_ledger_entries(sle, item, sle_query)
+		sle_query = sle_query.orderby(sle.posting_datetime, sle.creation, sle.actual_qty)
+
+		return sle_query.run(as_dict=True, as_iterator=True)
+
+	def __filter_stock_ledger_entries(self, sle, item, sle_query):
+		"""The report's filters, shared by the ledger query and the serial no prefetch."""
+		sle_query = sle_query.where(
+			(sle.item_code == item.name)
+			& (sle.company == self.filters.get("company"))
+			& (sle.posting_date <= self.filters.get("to_date"))
+			& (sle.is_cancelled != 1)
 		)
 
 		if self.filters.get("warehouse"):
@@ -446,9 +457,37 @@ class FIFOSlots:
 			if warehouses:
 				sle_query = sle_query.where(sle.warehouse.isin(warehouses))
 
-		sle_query = sle_query.orderby(sle.posting_datetime, sle.creation, sle.actual_qty)
+		return sle_query
 
-		return sle_query.run(as_dict=True, as_iterator=True)
+	def __get_bundle_serial_nos(self) -> dict:
+		"""Serial nos of every bundle of the report's serial item entries, read in one query.
+
+		v16 keeps an entry's serial nos on its Serial and Batch Bundle, not on the ledger entry."""
+		sle = frappe.qb.DocType("Stock Ledger Entry")
+		bundle_entry = frappe.qb.DocType("Serial and Batch Entry")
+		item = self.__get_item_query()
+
+		bundles = self.__filter_stock_ledger_entries(
+			sle, item, frappe.qb.from_(sle).from_(item).select(sle.serial_and_batch_bundle)
+		).where((item.has_serial_no == 1) & sle.serial_and_batch_bundle.isnotnull())
+
+		serial_nos = {}
+		for bundle, serial_no in (
+			frappe.qb.from_(bundle_entry)
+			.select(bundle_entry.parent, bundle_entry.serial_no)
+			.where(bundle_entry.parent.isin(bundles) & bundle_entry.serial_no.isnotnull())
+			.run()
+		):
+			serial_nos.setdefault(bundle, []).append(serial_no)
+		return serial_nos
+
+	def __get_row_serial_nos(self, row: dict, bundle_serial_nos: dict) -> list:
+		if not (row.get("serial_and_batch_bundle") and row.has_serial_no):
+			return get_serial_nos(row.serial_no) if row.serial_no else []
+		if row.serial_and_batch_bundle in bundle_serial_nos:
+			return bundle_serial_nos[row.serial_and_batch_bundle]
+		# entries passed in by the caller were not prefetched
+		return get_serial_nos_from_bundle(row.serial_and_batch_bundle)
 
 	def __get_item_query(self) -> str:
 		item_table = frappe.qb.DocType("Item")

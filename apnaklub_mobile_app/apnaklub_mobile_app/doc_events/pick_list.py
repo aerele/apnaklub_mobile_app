@@ -9,12 +9,13 @@ from erpnext.stock.doctype.pick_list.pick_list import (
 	create_dn_wo_so,
 	set_delivery_note_missing_values,
 	update_delivery_note_item,
-	update_packed_item_details,
 	validate_item_locations,
 )
 from frappe import _
 from frappe.model.mapper import map_child_doc
 from frappe.utils import flt, get_datetime, get_link_to_form
+
+DELIVERY_NOTE = "Delivery Note"
 
 
 def before_save(self, method):
@@ -173,6 +174,18 @@ def remove_unpick_item_rows(self):
 
 
 @frappe.whitelist()
+def create_delivery(source_name: str, target_doc: str | dict | None = None, target: str | None = None):
+	"""The Pick List's Create button: Delivery Notes keep apnaklub's mapping, other targets stay core's."""
+	from erpnext.stock.doctype.pick_list.pick_list import create_delivery as core_create_delivery
+
+	# the same target core would pick
+	target = target or (frappe.flags.args or {}).get("target") or DELIVERY_NOTE
+	if target == DELIVERY_NOTE:
+		return create_delivery_note(source_name, target_doc)
+	return core_create_delivery(source_name, target_doc, target)
+
+
+@frappe.whitelist()
 def create_delivery_note(source_name, target_doc=None):
 	frappe.has_permission("Pick List", "read", source_name, throw=True)
 	pick_list = frappe.get_doc("Pick List", source_name)
@@ -217,16 +230,17 @@ def create_dn_with_so(sales_dict, pick_list):
 	for customer in sales_dict:
 		for so in sales_dict[customer]:
 			delivery_note = None
-			delivery_note = create_delivery_note_from_sales_order(so, delivery_note, skip_item_mapping=True)
+			delivery_note = create_delivery_note_from_sales_order(
+				so, delivery_note, kwargs={"skip_item_mapping": True}
+			)
 			break
 		if delivery_note:
 			# map all items of all sales orders of that customer
 			for so in sales_dict[customer]:
 				map_pl_locations(pick_list, item_table_mapper, delivery_note, so)
 			delivery_note.flags.ignore_mandatory = True
+			# v16 fills each packed item's warehouse, batch and serial no from its Pick List row on save
 			delivery_note.insert()
-			update_packed_item_details(pick_list, delivery_note)
-			delivery_note.save()
 
 	return delivery_note
 
@@ -250,6 +264,8 @@ def map_pl_locations(pick_list, item_mapper, delivery_note, sales_order=None):
 
 		if dn_item:
 			dn_item.pick_list_item = location.name
+			# v16 links each row to its Pick List: status, delivered qty and packed items read it
+			dn_item.against_pick_list = pick_list.name
 			dn_item.warehouse = location.warehouse
 			dn_item.qty = flt(location.picked_qty) / (flt(location.conversion_factor) or 1)
 			dn_item.batch_no = location.batch_no
@@ -260,7 +276,8 @@ def map_pl_locations(pick_list, item_mapper, delivery_note, sales_order=None):
 
 			update_delivery_note_item(source_doc, dn_item, delivery_note)
 
-	add_product_bundles_to_delivery_note(pick_list, delivery_note, item_mapper)
+	# only this sales order's bundles, as the rows above, so a bundle is not added once per order
+	add_product_bundles_to_delivery_note(pick_list, delivery_note, item_mapper, sales_order)
 	set_delivery_note_missing_values(delivery_note)
 
 	delivery_note.set_target_warehouse = pick_list.intransit_warehouse

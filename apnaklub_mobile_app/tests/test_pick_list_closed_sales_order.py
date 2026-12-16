@@ -9,14 +9,13 @@ Pick List -> Delivery Note automation is switched off, and every test runs in a 
 (the class data is rolled back when the class ends), so nothing is left behind.
 """
 
-import json
 from unittest.mock import patch
 
 import frappe
 from erpnext.selling.doctype.sales_order.sales_order import create_pick_list, update_status
 from erpnext.stock.doctype.stock_entry.stock_entry_utils import make_stock_entry
-from frappe.tests.utils import FrappeTestCase
-from frappe.utils import add_days, get_link_to_form, nowdate
+from frappe.tests import IntegrationTestCase
+from frappe.utils import add_days, get_link_to_form, get_url_to_form, nowdate, parse_json
 
 from apnaklub_mobile_app.tests.test_sales_order_reservation_status import (
 	COMPANY,
@@ -34,7 +33,7 @@ PICK_LIST_MODULE = "apnaklub_mobile_app.apnaklub_mobile_app.doc_events.pick_list
 CLOSED_MESSAGE = "Cannot submit: Sales Order {0} is Closed. Remove its rows from this Pick List or re-open the Sales Order."
 
 
-class TestPickListClosedSalesOrder(FrappeTestCase):
+class TestPickListClosedSalesOrder(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		cls.addClassCleanup(forget_cached_settings)
@@ -95,7 +94,8 @@ class TestPickListClosedSalesOrder(FrappeTestCase):
 		"""Submit, expect the "Sales Order Closed" error, and return its message."""
 		with self.assertRaises(frappe.ValidationError) as caught:
 			pick_list.submit()
-		self.assertEqual(json.loads(frappe.message_log[-1])["title"], title)
+		# v16 keeps each message as a dict, v14 kept it as JSON text
+		self.assertEqual(parse_json(frappe.message_log[-1])["title"], title)
 		frappe.clear_messages()
 		pick_list.reload()
 		self.assertEqual(pick_list.docstatus, 0)
@@ -118,7 +118,7 @@ class TestPickListClosedSalesOrder(FrappeTestCase):
 		pick_list = self.make_pick_list(order)
 		self.set_status(order, "Closed")
 
-		self.assertIn(f"/app/sales-order/{order.name}", self.submit_blocked(pick_list))
+		self.assertIn(f'href="{get_url_to_form("Sales Order", order.name)}"', self.submit_blocked(pick_list))
 
 	def test_with_an_open_and_a_closed_order_only_the_closed_one_is_named(self):
 		open_order, closed_order = self.make_order(), self.make_order(ITEM_B)
@@ -247,5 +247,6 @@ class TestPickListClosedSalesOrder(FrappeTestCase):
 	def test_the_hook_is_registered_for_before_submit_and_the_existing_ones_are_kept(self):
 		hooks = frappe.get_hooks("doc_events")["Pick List"]
 		self.assertEqual(hooks["before_submit"], [f"{PICK_LIST_MODULE}.before_submit"])
+		# other modules hook the same events too (the linked qty check on submit and cancel)
 		for event in ("validate", "before_save", "on_cancel", "on_trash", "on_submit"):
-			self.assertEqual(hooks[event], [f"{PICK_LIST_MODULE}.{event}"])
+			self.assertIn(f"{PICK_LIST_MODULE}.{event}", hooks[event])

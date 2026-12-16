@@ -6,7 +6,7 @@
 The rows are core's, voucher by voucher: the closing holds the vouchers open on its date and only the ledger
 after it is read (see closing_balances). With a filter a closing cannot answer, the core report runs.
 
-Mirrors ERPNext 14.92.x ReceivablePayableReport. The core methods overridden here or relied on to allocate the
+Mirrors ERPNext 16 ReceivablePayableReport. The core methods overridden here or relied on to allocate the
 stored vouchers are pinned by a hash in tests/test_receivable_closing_core_pins.py, so an upgrade that changes
 them fails there.
 """

@@ -1,34 +1,16 @@
 import json
 import os
-from contextlib import contextmanager
 
 import frappe
-from frappe.database.schema import DbColumn
-from frappe.utils import cstr, flt
+from frappe.utils import cstr
 
 
 def after_install():
 	"""Create the app's custom fields and property setters on a new site; later changes ship as patches."""
-	with fixed_decimal_default_check():
-		add_naming_series_options()
-		create_custom_fields()
-		create_property_setter()
+	add_naming_series_options()
+	create_custom_fields()
+	create_property_setter()
 	validate_customized_doctypes()
-
-
-@contextmanager
-def fixed_decimal_default_check():
-	"""Treat an empty decimal default as 0, so unchanged decimal columns are not altered."""
-	original = DbColumn.default_changed_for_decimal
-	DbColumn.default_changed_for_decimal = decimal_default_changed
-	try:
-		yield
-	finally:
-		DbColumn.default_changed_for_decimal = original
-
-
-def decimal_default_changed(column, current_def):
-	return flt(current_def["default"]) != flt(column.default)
 
 
 def create_custom_fields():

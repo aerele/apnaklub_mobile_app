@@ -20,10 +20,7 @@ def validate(self, method):
 
 def on_update(self, method):
 	if self.return_against:
-		total_returned_qty = frappe.db.get_value(
-			"Delivery Note Item", {"docstatus": 1, "parent": self.return_against}, "sum(returned_qty)"
-		)
-		frappe.db.set_value("Delivery Note", self.return_against, "total_returned_qty", total_returned_qty)
+		update_total_returned_qty_on_return_against(self)
 
 
 def on_update_after_submit(self, method):
@@ -33,10 +30,7 @@ def on_update_after_submit(self, method):
 def on_cancel(self, method):
 	update_pick_list_status_on_cancel(self)
 	if self.return_against:
-		total_returned_qty = frappe.db.get_value(
-			"Delivery Note Item", {"docstatus": 1, "parent": self.return_against}, "sum(returned_qty)"
-		)
-		frappe.db.set_value("Delivery Note", self.return_against, "total_returned_qty", total_returned_qty)
+		update_total_returned_qty_on_return_against(self)
 
 
 def on_trash(self, method):
@@ -65,10 +59,15 @@ def on_submit(self, method):
 				enqueue_sales_invoice(self.name)
 
 	if self.return_against:
-		total_returned_qty = frappe.db.get_value(
-			"Delivery Note Item", {"docstatus": 1, "parent": self.return_against}, "sum(returned_qty)"
-		)
-		frappe.db.set_value("Delivery Note", self.return_against, "total_returned_qty", total_returned_qty)
+		update_total_returned_qty_on_return_against(self)
+
+
+def update_total_returned_qty_on_return_against(self):
+	"""Refresh the total returned quantity on the original Delivery Note from its submitted items."""
+	total_returned_qty = frappe.db.get_value(
+		"Delivery Note Item", {"docstatus": 1, "parent": self.return_against}, [{"SUM": "returned_qty"}]
+	)
+	frappe.db.set_value("Delivery Note", self.return_against, "total_returned_qty", total_returned_qty)
 
 
 def enqueue_sales_invoice(name):

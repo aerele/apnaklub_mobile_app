@@ -183,15 +183,17 @@ def get_gl_entries(filters, accounting_dimensions):
 	if accounting_dimensions:
 		dimension_fields = ", ".join(accounting_dimensions) + ","
 
+	# No alias for GL Entry: user permission match conditions refer to the full `tabGL Entry` name
 	gl_entries = frappe.db.sql(
 		f"""
 		select
-			gl.name as gl_entry, posting_date, account, party_type, party,
+			`tabGL Entry`.name as gl_entry, posting_date, account, party_type, party,
 			voucher_type, voucher_no, {dimension_fields}
 			sri.custom_cost_center AS cost_center, project,
 			against_voucher_type, against_voucher, account_currency,
-			against, is_opening, gl.creation {select_fields}
-		from `tabGL Entry` gl LEFT JOIN `tabStock Reconciliation Item` sri on sri.parent = gl.voucher_no
+			against, is_opening, `tabGL Entry`.creation {select_fields}
+		from `tabGL Entry`
+		LEFT JOIN `tabStock Reconciliation Item` sri on sri.parent = `tabGL Entry`.voucher_no
 		where company=%(company)s {get_conditions(filters)}
 		{order_by_statement}
 	""",
@@ -199,7 +201,8 @@ def get_gl_entries(filters, accounting_dimensions):
 		as_dict=1,
 	)
 	if filters.get("presentation_currency"):
-		return convert_to_presentation_currency(gl_entries, currency_map)
+		# v16 converts at the report date unless asked to keep account-currency amounts as v14 did
+		return convert_to_presentation_currency(gl_entries, currency_map, use_account_currency=True)
 	else:
 		return gl_entries
 
@@ -282,7 +285,8 @@ def get_conditions(filters):
 	match_conditions = build_match_conditions("GL Entry")
 
 	if match_conditions:
-		conditions.append(match_conditions)
+		# v16 no longer wraps these; an unwrapped OR would bypass the other filters
+		conditions.append(f"({match_conditions})")
 
 	accounting_dimensions = get_accounting_dimensions(as_list=False)
 

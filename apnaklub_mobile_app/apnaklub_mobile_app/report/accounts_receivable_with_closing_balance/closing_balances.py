@@ -21,7 +21,8 @@ import frappe
 from erpnext.accounts.doctype.accounting_dimension.accounting_dimension import get_accounting_dimensions
 from erpnext.accounts.report.accounts_receivable.accounts_receivable import (
 	ReceivablePayableReport,
-	get_customer_group_with_children,
+	get_nested_set_children,
+	get_party_group_with_children,
 )
 from erpnext.accounts.utils import build_qb_match_conditions
 from frappe import qb
@@ -36,7 +37,7 @@ REPORT_ARGS = {"account_type": "Receivable", "naming_by": ["Selling Settings", "
 AMOUNTS = ("invoiced", "paid", "credit_note")
 LOOKUP_CHUNK = 5000
 # filters that select ledger entries by something a closing does not store
-LEDGER_FILTERS = ("cost_center", "finance_book", "sales_person")
+LEDGER_FILTERS = ("cost_center", "finance_book", "sales_person", "project")
 
 
 def get_enabled_closing_types():
@@ -106,6 +107,7 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 
 	def get_data(self):
 		self.get_sales_invoices_or_customers_based_on_sales_person()
+		self.get_invoices_based_on_sales_partner()
 		self.get_future_payments()
 		self.get_return_entries()
 		self.get_exchange_rate_revaluations()
@@ -113,12 +115,16 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 		self.data = []
 		self.build_voucher_balance()
 
+		# the details allocation did not need, such as those of the stored vouchers
 		self.get_invoice_details()
 		self.build_delivery_note_map()
 		self.build_data()
 
 	def build_voucher_balance(self):
 		self.voucher_balance = OrderedDict()
+		self.invoice_details = frappe._dict()
+		# every voucher asked about, so one that has no details is not read again
+		self.invoice_details_read = set()
 		self.prepare_ple_query()
 		ledger_query = self.ple_query
 		if not self.closing:
@@ -139,6 +145,7 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 				(key, row) for key, row in self.voucher_balance.items() if row.party not in stale
 			)
 			entries = [ple for ple in entries if ple.party not in stale]
+		self.get_invoice_details(entries)
 		for ple in entries:
 			self.update_voucher_balance(ple)
 		self.move_advance_links(closing_date, stale)
@@ -242,13 +249,21 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 		# initialisation and allocation cannot happen in one loop, as in core
 		for ple in entries:
 			self.init_voucher_balance(ple)
+		# core asks whether an invoice is a return while it allocates
+		self.get_invoice_details(entries)
 		for ple in entries:
 			self.update_voucher_balance(ple)
 
 	def add_closing_rows(self):
 		use_account_currency = self.filters.get("in_party_currency") or self.filters.get("party_account")
-		remarks = self.get_closing_remarks() if self.filters.get("show_remarks") else {}
-		for data in self.fetch_closing_rows():
+		rows = self.fetch_closing_rows()
+		if self.filters.get("sales_partner"):
+			# core keeps only the entries against an invoice of the sales partner
+			rows = [data for data in rows if data.voucher_no in self.sales_partner_invoices]
+		names = sorted({data.voucher_no for data in rows})
+		remarks = self.get_closing_remarks(names) if self.filters.get("show_remarks") else {}
+		projects = self.get_closing_projects(names)
+		for data in rows:
 			key = self.get_key(data.account, data.voucher_type, data.voucher_no, data.party)
 			data.remarks = remarks.get((data.account, data.voucher_type, data.voucher_no, data.party))
 			# the voucher as its own entry, so core sets the cost center and the group-by-party rows
@@ -256,6 +271,11 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 				frappe._dict(data, against_voucher_type=data.voucher_type, against_voucher_no=data.voucher_no)
 			)
 			row = self.voucher_balance[key]
+			# core sets the project only from an entry of the voucher itself, which the closing does not store
+			if key in projects:
+				row.project = projects[key]
+			else:
+				row.pop("project", None)
 			row.party_type = data.party_type
 			for field in AMOUNTS:
 				row[field] += data[f"{field}_in_account_currency"] if use_account_currency else data[field]
@@ -295,19 +315,39 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 			conditions.append(balance.account == self.filters.party_account)
 		if customers := get_customer_filter(self.filters):
 			conditions.append(balance.party.isin(customers))
+		if self.filters.get("payment_terms_template"):
+			conditions.append(self.get_payment_terms_condition(balance))
+		if allowed := self.get_allowed_parties():
+			conditions.append(balance.party.isin(allowed))
 		conditions += build_qb_match_conditions(CLOSING_BALANCE)
 		return conditions
 
-	def get_closing_remarks(self):
-		"""The remarks core shows for a voucher: those of its first ledger entry."""
-		balance = qb.DocType(CLOSING_BALANCE)
-		names = (
-			qb.from_(balance)
-			.select(balance.voucher_no)
-			.distinct()
-			.where(balance.receivable_closing_voucher == self.closing.name)
-			.run(pluck=True)
+	def get_payment_terms_condition(self, balance):
+		"""As core: the customer's default terms, or the terms of the invoice the voucher is."""
+		customer = qb.DocType("Customer")
+		customers = (
+			qb.from_(customer)
+			.select(customer.name)
+			.where(customer.payment_terms == self.filters.payment_terms_template)
 		)
+		invoices = self.add_payment_term_template_filters("Sales Invoice")
+		return balance.party.isin(customers) | balance.voucher_no.isin(invoices)
+
+	def get_allowed_parties(self):
+		"""The customers a user permission limits the user to, as core applies them to the ledger.
+
+		The party is a dynamic link, so match conditions do not apply these permissions.
+		"""
+		from frappe.core.doctype.user_permission.user_permission import get_user_permissions
+		from frappe.permissions import get_allowed_docs_for_doctype
+
+		user_permissions = get_user_permissions()
+		if PARTY_TYPE not in user_permissions:
+			return None
+		return get_allowed_docs_for_doctype(user_permissions[PARTY_TYPE], PARTY_TYPE) or [""]
+
+	def get_closing_remarks(self, names):
+		"""The remarks core shows for a voucher: those of its first ledger entry."""
 		length = frappe.db.get_single_value("Accounts Settings", "receivable_payable_remarks_length")
 		ple = self.ple
 		remarks = {}
@@ -328,6 +368,40 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 			for row in rows:
 				remarks.setdefault((row.account, row.voucher_type, row.voucher_no, row.party), row.remarks)
 		return remarks
+
+	def get_closing_projects(self, names):
+		"""The project core shows for each stored voucher: that of its own entries, as core sets it.
+
+		Core takes it from an entry of the voucher against itself, or of a payment or journal against an
+		advance document such as a Sales Order; the last such entry in its reading order wins.
+		"""
+		ple = self.ple
+		own_entry = (ple.voucher_type == ple.against_voucher_type) & (
+			ple.voucher_no == ple.against_voucher_no
+		)
+		if self.advance_payment_doctypes:
+			own_entry |= ple.voucher_type.isin(
+				("Payment Entry", "Journal Entry")
+			) & ple.against_voucher_type.isin(self.advance_payment_doctypes)
+		order = (
+			[ple.party, ple.posting_date]
+			if self.filters.get("group_by_party")
+			else [ple.posting_date, ple.party]
+		)
+		projects = {}
+		for chunk in create_batch(names, LOOKUP_CHUNK):
+			rows = (
+				qb.from_(ple)
+				.select(ple.account, ple.voucher_type, ple.voucher_no, ple.party, ple.project)
+				.where((ple.delinked == 0) & ple.voucher_no.isin(chunk) & own_entry)
+				.where(ple.company == self.filters.company)
+				.where(ple.posting_date <= self.closing.closing_date)
+				.orderby(*order)
+				.run(as_dict=True)
+			)
+			for row in rows:
+				projects[self.get_key(row.account, row.voucher_type, row.voucher_no, row.party)] = row.project
+		return projects
 
 	def get_changed_parties(self, closing_date):
 		"""Customers with a ledger entry up to the closing date created, cancelled or moved since it was read."""
@@ -351,6 +425,12 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 		parties = set()
 		for ple in entries:
 			if (ple.voucher_type, ple.voucher_no) == (ple.against_voucher_type, ple.against_voucher_no):
+				continue
+			if (
+				self.filters.get("sales_partner")
+				and ple.against_voucher_no not in self.sales_partner_invoices
+			):
+				# core drops this entry, so it needs no voucher
 				continue
 			against_no = ple.against_voucher_no
 			if ple.against_voucher_type in ("Sales Invoice", "Purchase Invoice"):
@@ -381,6 +461,7 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 			frappe.get_all(
 				"Sales Invoice",
 				filters={
+					"posting_date": ("<=", self.filters.report_date),
 					"is_return": 1,
 					"docstatus": 1,
 					"company": self.filters.company,
@@ -392,19 +473,25 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 			)
 		)
 
-	def get_invoice_details(self):
-		"""Core's invoice details, read only for the vouchers the report holds instead of every invoice."""
-		self.invoice_details = frappe._dict()
+	def get_invoice_details(self, rows=None):
+		"""Core's invoice details, read only for the given vouchers, by default those the report holds.
+
+		Core reads every invoice up to the report date first; here each voucher is read once, when it is needed.
+		"""
+		if rows is None:
+			rows = self.voucher_balance.values()
 		vouchers = {}
-		for row in self.voucher_balance.values():
-			vouchers.setdefault(row.voucher_type, set()).add(row.voucher_no)
+		for row in rows:
+			if row.voucher_no not in self.invoice_details_read:
+				vouchers.setdefault(row.voucher_type, set()).add(row.voucher_no)
+				self.invoice_details_read.add(row.voucher_no)
 		report_date = self.filters.report_date
 
 		for names in create_batch(sorted(vouchers.get("Sales Invoice", ())), LOOKUP_CHUNK):
 			for invoice in frappe.get_all(
 				"Sales Invoice",
 				filters={"name": ("in", names), "posting_date": ("<=", report_date)},
-				fields=["name", "due_date", "po_no"],
+				fields=["name", "due_date", "po_no", "sales_partner", "is_return"],
 			):
 				self.invoice_details.setdefault(invoice.name, invoice)
 			if self.filters.show_sales_person:
@@ -437,8 +524,6 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 	def load_party_details(self):
 		"""Read the details of every party in one query each chunk, instead of core's query per party."""
 		fields = ["name", "customer_name", "territory", "customer_group", "customer_primary_contact"]
-		if self.filters.get("sales_partner"):
-			fields.append("default_sales_partner")
 		parties = sorted({row.party for row in self.voucher_balance.values()})
 		for names in create_batch(parties, LOOKUP_CHUNK):
 			for customer in frappe.get_all("Customer", filters={"name": ("in", names)}, fields=fields):
@@ -476,19 +561,10 @@ def get_customer_filter(filters):
 	customer = qb.DocType("Customer")
 	conditions = []
 	if filters.get("customer_group"):
-		groups = get_customer_group_with_children(filters.customer_group)
+		groups = get_party_group_with_children("Customer", filters.customer_group)
 		conditions.append(customer.customer_group.isin(groups))
 	if filters.get("territory"):
-		conditions.append(customer.territory.isin(get_tree_names("Territory", filters.territory)))
-	if filters.get("payment_terms_template"):
-		conditions.append(customer.payment_terms == filters.payment_terms_template)
-	if filters.get("sales_partner"):
-		conditions.append(customer.default_sales_partner == filters.sales_partner)
+		conditions.append(customer.territory.isin(get_nested_set_children("Territory", filters.territory)))
 	if not conditions:
 		return None
 	return qb.from_(customer).select(customer.name).where(Criterion.all(conditions))
-
-
-def get_tree_names(doctype, name):
-	lft, rgt = frappe.db.get_value(doctype, name, ["lft", "rgt"])
-	return frappe.get_all(doctype, filters={"lft": (">=", lft), "rgt": ("<=", rgt)}, pluck="name")
