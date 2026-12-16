@@ -1,3 +1,6 @@
+# Copyright (c) 2026, Nirali Satapara and contributors
+# For license information, please see license.txt
+
 """get_batch_qty on v16: a batch and its qty live on the Serial and Batch Bundle, not on the stock ledger entry."""
 
 import frappe

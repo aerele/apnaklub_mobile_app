@@ -192,19 +192,15 @@ scheduler_events = {
 # Override standard doctype classes
 
 # apnaklub's over-limit check runs inside core's own StatusUpdater.validate_qty, on every path core checks
-STATUS_UPDATER_EXTENSION = "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.ApnaklubStatusUpdater"
 extend_doctype_class = {
-	doctype: [STATUS_UPDATER_EXTENSION]
-	for doctype in (
-		"Sales Order",
-		"Delivery Note",
-		"Sales Invoice",
-		"Purchase Order",
-		"Purchase Receipt",
-		"Purchase Invoice",
-		"Material Request",
-		"Pick List",
-	)
+	"Sales Order": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.ApnaklubStatusUpdater",
+	"Delivery Note": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.ApnaklubStatusUpdater",
+	"Sales Invoice": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.ApnaklubStatusUpdater",
+	"Purchase Order": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.ApnaklubStatusUpdater",
+	"Purchase Receipt": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.ApnaklubStatusUpdater",
+	"Purchase Invoice": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.ApnaklubStatusUpdater",
+	"Material Request": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.ApnaklubStatusUpdater",
+	"Pick List": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.ApnaklubStatusUpdater",
 }
 
 override_doctype_class = {

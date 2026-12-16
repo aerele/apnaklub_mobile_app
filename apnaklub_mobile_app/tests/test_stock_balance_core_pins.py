@@ -1,3 +1,6 @@
+# Copyright (c) 2026, Nirali Satapara and contributors
+# For license information, please see license.txt
+
 """Pin the ERPNext Stock Balance methods that Stock Balance Apnaklub borrows as class attributes.
 
 When one of these hashes changes, re-review report/stock_balance_apnaklub/stock_balance_apnaklub.py (the opening

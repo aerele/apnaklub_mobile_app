@@ -1,3 +1,6 @@
+# Copyright (c) 2026, Nirali Satapara and contributors
+# For license information, please see license.txt
+
 """Pin the ERPNext status updater code that status_updater.py mirrors or calls, so an upgrade cannot change it unseen.
 
 When a hash changes, re-review customizations/status_updater/status_updater.py against the new core code (rows

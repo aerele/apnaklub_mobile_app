@@ -1,3 +1,6 @@
+# Copyright (c) 2026, Nirali Satapara and contributors
+# For license information, please see license.txt
+
 """General Ledger with Cost Center: user permission match conditions and account currency amounts."""
 
 import frappe
