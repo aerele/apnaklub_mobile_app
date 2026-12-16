@@ -140,15 +140,13 @@ def make_company(name, abbr, currency):
 	if frappe.db.exists("Company", name):
 		return name
 	company = frappe.get_doc(
-		dict(
-			doctype="Company",
-			company_name=name,
-			abbr=abbr,
-			default_currency=currency,
-			country=frappe.db.get_value("Company", {}, "country"),
-			create_chart_of_accounts_based_on="Standard Template",
-			chart_of_accounts=frappe.db.get_value("Company", {}, "chart_of_accounts") or "Standard",
-		)
+		doctype="Company",
+		company_name=name,
+		abbr=abbr,
+		default_currency=currency,
+		country=frappe.db.get_value("Company", {}, "country"),
+		create_chart_of_accounts_based_on="Standard Template",
+		chart_of_accounts=frappe.db.get_value("Company", {}, "chart_of_accounts") or "Standard",
 	).insert(ignore_permissions=True)
 	return company.name
 
@@ -160,16 +158,14 @@ def make_usd_account(company):
 		return name
 	return (
 		frappe.get_doc(
-			dict(
-				doctype="Account",
-				account_name="GLCC USD Bank",
-				company=company,
-				parent_account=frappe.db.get_value(
-					"Account", {"company": company, "account_type": "Bank", "is_group": 1}, "name"
-				),
-				account_type="Bank",
-				account_currency="USD",
-			)
+			doctype="Account",
+			account_name="GLCC USD Bank",
+			company=company,
+			parent_account=frappe.db.get_value(
+				"Account", {"company": company, "account_type": "Bank", "is_group": 1}, "name"
+			),
+			account_type="Bank",
+			account_currency="USD",
 		)
 		.insert(ignore_permissions=True)
 		.name
@@ -179,20 +175,18 @@ def make_usd_account(company):
 def make_gl_entry(company, account, voucher_no, debit, debit_in_account_currency=None, account_currency=None):
 	account_currency = account_currency or frappe.get_cached_value("Company", company, "default_currency")
 	return frappe.get_doc(
-		dict(
-			doctype="GL Entry",
-			company=company,
-			account=account,
-			account_currency=account_currency,
-			posting_date=frappe.utils.nowdate(),
-			voucher_type="Journal Entry",
-			voucher_no=voucher_no,
-			debit=debit,
-			debit_in_account_currency=debit_in_account_currency or debit,
-			credit=0,
-			credit_in_account_currency=0,
-			is_cancelled=0,
-		)
+		doctype="GL Entry",
+		company=company,
+		account=account,
+		account_currency=account_currency,
+		posting_date=frappe.utils.nowdate(),
+		voucher_type="Journal Entry",
+		voucher_no=voucher_no,
+		debit=debit,
+		debit_in_account_currency=debit_in_account_currency or debit,
+		credit=0,
+		credit_in_account_currency=0,
+		is_cancelled=0,
 	).insert(ignore_permissions=True, ignore_links=True, ignore_mandatory=True)
 
 
@@ -200,15 +194,13 @@ def make_user(email, company):
 	if frappe.db.exists("User", email):
 		frappe.delete_doc("User", email, force=True, ignore_permissions=True)
 	user = frappe.get_doc(
-		dict(
-			doctype="User",
-			email=email,
-			first_name="GLCC",
-			send_welcome_email=0,
-			roles=[dict(role="Accounts User")],
-		)
+		doctype="User",
+		email=email,
+		first_name="GLCC",
+		send_welcome_email=0,
+		roles=[dict(role="Accounts User")],
 	).insert(ignore_permissions=True)
-	frappe.get_doc(
-		dict(doctype="User Permission", user=user.name, allow="Company", for_value=company)
-	).insert(ignore_permissions=True)
+	frappe.get_doc(doctype="User Permission", user=user.name, allow="Company", for_value=company).insert(
+		ignore_permissions=True
+	)
 	return user.name

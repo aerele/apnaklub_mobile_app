@@ -184,6 +184,7 @@ def get_gl_entries(filters, accounting_dimensions):
 		dimension_fields = ", ".join(accounting_dimensions) + ","
 
 	# No alias for GL Entry: user permission match conditions refer to the full `tabGL Entry` name
+	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-sql-format-injection -- filters use placeholders; fields come from config
 	gl_entries = frappe.db.sql(
 		f"""
 		select
