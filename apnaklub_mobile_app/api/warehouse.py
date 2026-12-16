@@ -3,7 +3,8 @@ import json
 import frappe
 from frappe import _
 from frappe.query_builder import Criterion
-from frappe.query_builder.functions import CurDate, Sum
+from frappe.query_builder.functions import Sum
+from frappe.utils import today
 
 
 @frappe.whitelist()
@@ -154,7 +155,8 @@ def get_batch_qty(item_code=None, warehouse=None, parent_warehouse=None):
 	batch_entry = frappe.qb.DocType("Serial and Batch Entry")
 	batch = frappe.qb.DocType("Batch")
 	wh = frappe.qb.DocType("Warehouse")
-	conditions = [sle.is_cancelled == 0, batch.expiry_date >= CurDate(), wh.disabled == 0]
+	# the site's date, as core's batch picking uses: the database server's date can be a day apart
+	conditions = [sle.is_cancelled == 0, batch.expiry_date >= today(), wh.disabled == 0]
 	return (
 		frappe.qb.from_(sle)
 		.inner_join(batch_entry)
