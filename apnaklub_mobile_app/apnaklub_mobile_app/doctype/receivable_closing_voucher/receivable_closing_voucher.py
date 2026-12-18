@@ -455,10 +455,12 @@ def without_user_restrictions():
 	"""Read the ledger as Administrator: the job runs as whoever queued it, and a closing is shared by every
 	user, so it must hold all vouchers. Each reader's own permissions are applied when the report is run."""
 	user = frappe.session.user
+	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-setuser -- closing build reads the ledger only, restored in finally
 	frappe.set_user("Administrator")
 	try:
 		yield
 	finally:
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-setuser -- restores the user who queued the job
 		frappe.set_user(user)
 
 
