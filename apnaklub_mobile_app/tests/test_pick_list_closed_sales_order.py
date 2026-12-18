@@ -247,6 +247,5 @@ class TestPickListClosedSalesOrder(IntegrationTestCase):
 	def test_the_hook_is_registered_for_before_submit_and_the_existing_ones_are_kept(self):
 		hooks = frappe.get_hooks("doc_events")["Pick List"]
 		self.assertEqual(hooks["before_submit"], [f"{PICK_LIST_MODULE}.before_submit"])
-		# other modules hook the same events too (the linked qty check on submit and cancel)
 		for event in ("validate", "before_save", "on_cancel", "on_trash", "on_submit"):
-			self.assertIn(f"{PICK_LIST_MODULE}.{event}", hooks[event])
+			self.assertEqual(hooks[event], [f"{PICK_LIST_MODULE}.{event}"])

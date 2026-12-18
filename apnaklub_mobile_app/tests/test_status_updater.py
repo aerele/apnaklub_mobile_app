@@ -24,6 +24,9 @@ from erpnext.controllers.status_updater import OverAllowanceError, StatusUpdater
 from erpnext.selling.doctype.quotation.quotation import make_sales_order
 from erpnext.selling.doctype.sales_order.sales_order import make_delivery_note, make_sales_invoice
 from erpnext.stock.doctype.material_request.material_request import (
+	create_pick_list as make_pick_list_from_material_request,
+)
+from erpnext.stock.doctype.material_request.material_request import (
 	make_purchase_order as make_po_from_material_request,
 )
 from erpnext.stock.doctype.material_request.material_request import make_supplier_quotation
@@ -37,6 +40,7 @@ from apnaklub_mobile_app.tests.test_po_budget import make_supplier_group
 from apnaklub_mobile_app.tests.test_sales_order_reservation_status import (
 	COMPANY,
 	WH_A,
+	WH_B,
 	make_customer,
 	make_item,
 )
@@ -161,6 +165,38 @@ class TestStatusUpdater(IntegrationTestCase):
 		for row in order.items:
 			row.qty, row.rate = qty, 100
 		return order.insert()
+
+	def transfer_request(self, qty):
+		"""A submitted Material Request of `qty` that moves stock from WH_A to WH_B (it allows a Pick List)."""
+		request = frappe.get_doc(
+			{
+				"doctype": "Material Request",
+				"material_request_type": "Material Transfer",
+				"company": COMPANY,
+				"transaction_date": nowdate(),
+				"schedule_date": add_days(nowdate(), 5),
+				"items": [
+					{
+						"item_code": STOCK_ITEM,
+						"qty": qty,
+						"from_warehouse": WH_A,
+						"warehouse": WH_B,
+						"schedule_date": nowdate(),
+					}
+				],
+			}
+		).insert()
+		request.submit()
+		return request
+
+	def pick_list_of_material_request(self, picked_qty, request_qty=10):
+		"""A draft Pick List made from a Material Request of `request_qty`, picking `picked_qty`."""
+		request = self.transfer_request(request_qty)
+		pick_list = make_pick_list_from_material_request(request.name)
+		self.assertTrue(all(row.material_request_item for row in pick_list.locations))
+		for row in pick_list.locations:
+			row.picked_qty = picked_qty
+		return pick_list.insert()
 
 	def quotation_order(self, qty, quoted_qty=10):
 		"""A Sales Order of `qty` made from a submitted Quotation of `quoted_qty`."""
@@ -427,6 +463,30 @@ class TestStatusUpdater(IntegrationTestCase):
 		self.assertTrue(all(row.material_request_item and row.supplier_quotation_item for row in order.items))
 		return order
 
+	def test_pick_list_over_its_material_request_is_blocked(self):
+		"""Core leaves the Pick List to Material Request link unlimited (validate_overflow False): the hook owns it."""
+		pick_list = self.pick_list_of_material_request(picked_qty=12)
+		args = next(a for a in pick_list.status_updater if a.get("target_dt") == "Material Request Item")
+		self.assertIs(args["validate_overflow"], False)
+
+		self.assert_over_limit(pick_list.submit, STOCK_ITEM, "Material Request Item", qty="Stock Qty")
+
+	def test_pick_list_over_its_material_request_within_the_stock_allowance_is_submitted(self):
+		frappe.db.set_single_value("Stock Settings", "over_delivery_receipt_allowance", 25)
+		self.forget_settings()
+		pick_list = self.pick_list_of_material_request(picked_qty=12)  # 20% over
+
+		pick_list.submit()
+
+		self.assertEqual(pick_list.docstatus, 1)
+
+	def test_pick_list_up_to_its_material_request_qty_is_submitted(self):
+		pick_list = self.pick_list_of_material_request(picked_qty=10)
+
+		pick_list.submit()
+
+		self.assertEqual(pick_list.docstatus, 1)
+
 	# ---- return invoices and cancel ------------------------------------------------------------------------
 
 	def invoice_of_service_order(self, qty):
@@ -529,6 +589,39 @@ class TestStatusUpdater(IntegrationTestCase):
 
 		self.assert_over_limit(invoice.submit, STOCK_ITEM, "Purchase Order Item", qty="Amount")
 
+	def purchase_invoice_of_service_order(self, qty, order_qty=5):
+		"""A Purchase Invoice of `qty` made from a submitted Purchase Order of `order_qty` service items."""
+		order = self.purchase_order([(SERVICE_ITEM, order_qty, 100)])
+		order.submit()
+		invoice = make_purchase_invoice(order.name)
+		invoice.bill_no = f"ZZ-SU-{frappe.generate_hash(length=6)}"
+		for row in invoice.items:
+			row.qty = qty
+		return invoice.insert()
+
+	def test_service_row_of_purchase_invoice_over_its_order_follows_the_billing_allowance(self):
+		"""Core limits the billed amount of every row, service rows too, so it alone stops the invoice."""
+		self.assert_over_limit(
+			self.purchase_invoice_of_service_order(qty=6).submit,
+			SERVICE_ITEM,
+			"Purchase Order Item",
+			qty="Amount",
+		)
+
+		frappe.db.set_single_value("Accounts Settings", "over_billing_allowance", 25)
+		self.forget_settings()
+		invoice = self.purchase_invoice_of_service_order(qty=6)  # 20% over, within the allowance
+		invoice.submit()
+
+		self.assertEqual(invoice.docstatus, 1)
+		args = next(
+			a
+			for a in invoice.status_updater
+			if a.get("target_dt") == "Purchase Order Item" and a.get("target_ref_field") == "amount"
+		)
+		source_rows = {row.po_detail: row for row in invoice.items}
+		self.assertEqual(status_updater.rows_core_checks(invoice, args, source_rows), set(source_rows))
+
 	# ---- negative rates ------------------------------------------------------------------------------------
 
 	def negative_rate_order(self):
@@ -564,6 +657,58 @@ class TestStatusUpdater(IntegrationTestCase):
 
 		self.assertEqual(request.docstatus, 1)
 
+	def test_material_request_cancel_with_negative_rate_is_blocked_unless_selling_settings_allows(self):
+		self.save_settings("Selling Settings", **{NEGATIVE_RATES: 1})
+		request = self.material_request(STOCK_ITEM, 5, submit=False)
+		request.items[0].rate = -10
+		request.save()
+		request.submit()  # submitted while negative rates were approved
+		self.save_settings("Selling Settings", **{NEGATIVE_RATES: 0})
+
+		with self.assertRaisesRegex(frappe.ValidationError, "rate must be a positive number"):
+			request.cancel()
+
+		request.reload()
+		self.assertEqual(request.docstatus, 1)
+
+		self.save_settings("Selling Settings", **{NEGATIVE_RATES: 1})
+		request.cancel()
+
+		self.assertEqual(request.docstatus, 2)
+
+	def subcontracting_receipt_with_rate(self, rate):
+		"""An unsaved Subcontracting Receipt: a full subcontracting flow needs core's test company and fixtures."""
+		return frappe.get_doc(
+			{
+				"doctype": "Subcontracting Receipt",
+				"company": COMPANY,
+				"items": [{"item_code": STOCK_ITEM, "qty": 1, "rate": rate, "warehouse": WH_A}],
+			}
+		)
+
+	def test_subcontracting_receipt_negative_rate_hook_is_wired_for_submit_and_cancel(self):
+		hooked = frappe.get_hooks("doc_events").get("Subcontracting Receipt", {})
+		hook = f"{status_updater.__name__}.validate_negative_rates"
+
+		self.assertIn(hook, hooked["before_submit"])
+		self.assertIn(hook, hooked["before_cancel"])
+
+	def test_subcontracting_receipt_with_negative_rate_is_blocked_unless_selling_settings_allows(self):
+		"""The hook is called directly on an unsaved receipt (its wiring is proved above): core does not check
+		this document's rates, and a real receipt needs the subcontracting order, supplied items and BOM flow."""
+		receipt = self.subcontracting_receipt_with_rate(-10)
+		self.assertTrue(any("target_ref_field" in args for args in receipt.status_updater))
+
+		self.save_settings("Selling Settings", **{NEGATIVE_RATES: 0})
+		with self.assertRaisesRegex(frappe.ValidationError, "rate must be a positive number"):
+			status_updater.validate_negative_rates(receipt)
+
+		self.save_settings("Selling Settings", **{NEGATIVE_RATES: 1})
+		status_updater.validate_negative_rates(receipt)  # raises nothing
+
+		self.save_settings("Selling Settings", **{NEGATIVE_RATES: 0})
+		status_updater.validate_negative_rates(self.subcontracting_receipt_with_rate(10))  # positive rate
+
 	def test_buying_settings_follow_selling_settings_on_selling_save(self):
 		self.save_settings("Selling Settings", **{NEGATIVE_RATES: 1})
 		self.assertEqual(frappe.db.get_single_value("Buying Settings", NEGATIVE_RATES), 1)
@@ -589,3 +734,14 @@ class TestStatusUpdater(IntegrationTestCase):
 			sync_buying_negative_rates_with_selling.execute()
 
 			self.assertEqual(frappe.db.get_single_value("Buying Settings", NEGATIVE_RATES), selling_value)
+
+	def test_a_purchase_order_with_a_negative_total_is_refused_as_in_v14(self):
+		# production allows negative rates, which v16 core would also take as leave for a negative total
+		self.set_settings({"Selling Settings": {NEGATIVE_RATES: 1}, "Buying Settings": {NEGATIVE_RATES: 1}})
+
+		with self.assertRaisesRegex(frappe.ValidationError, "Grand Total"):
+			self.purchase_order([(SERVICE_ITEM, 1, -100)])
+
+		# a negative line rate is still allowed while the total stays positive
+		order = self.purchase_order([(STOCK_ITEM, 1, 200), (SERVICE_ITEM, 1, -100)])
+		self.assertEqual(order.base_grand_total, 100)

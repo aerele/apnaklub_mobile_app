@@ -17,10 +17,6 @@ from frappe.tests import IntegrationTestCase
 APP = "apnaklub_mobile_app"
 APP_PATH = Path(frappe.get_app_path(APP))
 
-# Modules known not to import yet, mapped to the reason. Each entry must name one module and carry its
-# reason, so a new failure is never hidden and a fixed module is reported (see the test below).
-EXPECTED_IMPORT_FAILURES = {}
-
 
 def app_hooks(hook):
 	"""The values the app itself registers for `hook` (get_hooks merges every installed app)."""
@@ -39,10 +35,6 @@ def flatten(value):
 		yield value
 
 
-def module_of(dotted_path):
-	return dotted_path.rsplit(".", 1)[0]
-
-
 def doc_event_paths():
 	return sorted(set(flatten(app_hooks("doc_events"))))
 
@@ -54,16 +46,7 @@ def own_paths(paths):
 
 class TestHooksResolve(IntegrationTestCase):
 	def assert_resolves(self, dotted_path):
-		"""The callable imports, unless its module is on the expected failure list."""
-		module = module_of(dotted_path)
-		if module in EXPECTED_IMPORT_FAILURES:
-			with self.assertRaisesRegex(
-				ImportError,
-				"update_packed_item_details",
-				msg=f"{module} imports now: {EXPECTED_IMPORT_FAILURES[module]}",
-			):
-				importlib.import_module(module)
-			return
+		"""The callable imports."""
 		self.assertTrue(callable(frappe.get_attr(dotted_path)), dotted_path)
 
 	def test_app_registers_hooks_to_check(self):
@@ -71,6 +54,7 @@ class TestHooksResolve(IntegrationTestCase):
 		self.assertTrue(doc_event_paths())
 		self.assertTrue(own_paths(flatten(app_hooks("scheduler_events"))))
 		self.assertTrue(own_paths(flatten(app_hooks("override_whitelisted_methods"))))
+		self.assertTrue(app_hooks("extend_doctype_class"))
 
 	def test_doc_events_resolve(self):
 		for path in own_paths(doc_event_paths()):

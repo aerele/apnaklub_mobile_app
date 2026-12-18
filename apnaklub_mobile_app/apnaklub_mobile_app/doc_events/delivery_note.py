@@ -87,7 +87,10 @@ def create_sales_invoice_in_background(name):
 	except Exception:
 		frappe.db.rollback()
 		frappe.log_error(
-			title=f"Sales Invoice Creation Failed for Delivery Note {name}", message=frappe.get_traceback()
+			title=f"Sales Invoice Creation Failed for Delivery Note {name}",
+			message=frappe.get_traceback(),
+			reference_doctype="Delivery Note",
+			reference_name=name,
 		)
 
 

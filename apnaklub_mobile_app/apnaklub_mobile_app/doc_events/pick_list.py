@@ -7,6 +7,8 @@ from erpnext.selling.doctype.sales_order.sales_order import (
 from erpnext.stock.doctype.pick_list.pick_list import (
 	add_product_bundles_to_delivery_note,
 	create_dn_wo_so,
+	get_moved_serial_nos,
+	get_pending_serial_nos,
 	set_delivery_note_missing_values,
 	update_delivery_note_item,
 	validate_item_locations,
@@ -16,6 +18,7 @@ from frappe.model.mapper import map_child_doc
 from frappe.utils import flt, get_datetime, get_link_to_form
 
 DELIVERY_NOTE = "Delivery Note"
+DELIVERY_NOTE_ITEM = "Delivery Note Item"
 
 
 def before_save(self, method):
@@ -79,6 +82,29 @@ def get_sales_orders_of_rows(rows):
 	return list(dict.fromkeys(orders))
 
 
+def before_cancel(self, method):
+	"""As in v14, a Pick List whose goods went out on a submitted Delivery Note is not cancelled before it.
+
+	v14 Delivery Notes linked their Pick List, so the cancel link check refused it. v16 core lets the cancel ignore
+	Delivery Notes, which would leave the Pick List and its Sales Order marked cancelled for delivered goods."""
+	submitted = frappe.get_all(
+		DELIVERY_NOTE,
+		filters=[
+			[DELIVERY_NOTE, "docstatus", "=", 1],
+			[DELIVERY_NOTE_ITEM, "against_pick_list", "=", self.name],
+		],
+		pluck="name",
+		distinct=True,
+	)
+	if submitted:
+		frappe.throw(
+			_(
+				"Cannot cancel this Pick List: Delivery Note {0} is submitted against it. Cancel it first."
+			).format(", ".join(get_link_to_form(DELIVERY_NOTE, name) for name in submitted)),
+			title=_("Delivery Note Submitted"),
+		)
+
+
 def on_cancel(self, method):
 	update_sales_order_status_on_cancel(self)
 
@@ -120,7 +146,10 @@ def enqueue_delivery_note(name):
 	except Exception:
 		frappe.db.rollback()
 		frappe.log_error(
-			title=f"Delivery Note Creation Failed for Pick List {name}", message=frappe.get_traceback()
+			title=f"Delivery Note Creation Failed for Pick List {name}",
+			message=frappe.get_traceback(),
+			reference_doctype="Pick List",
+			reference_name=name,
 		)
 		frappe.db.set_value("Pick List", name, "delivery_note_status", "Delivery Note Creation Failed")
 
@@ -186,10 +215,11 @@ def create_delivery(source_name: str, target_doc: str | dict | None = None, targ
 
 
 @frappe.whitelist()
-def create_delivery_note(source_name, target_doc=None):
+def create_delivery_note(source_name: str, target_doc: str | dict | None = None):
 	frappe.has_permission("Pick List", "read", source_name, throw=True)
 	pick_list = frappe.get_doc("Pick List", source_name)
 	validate_item_locations(pick_list)
+	validate_no_draft_delivery_note(pick_list)
 	sales_dict = dict()
 	sales_orders = []
 	delivery_note = None
@@ -201,21 +231,58 @@ def create_delivery_note(source_name, target_doc=None):
 				)
 			)
 
-	for customer, rows in groupby(sales_orders, key=lambda so: so["customer"]):
+	# groupby joins only neighbouring rows, so sort first as core does or a customer's orders are split
+	for customer, rows in groupby(
+		sorted(sales_orders, key=lambda so: so["customer"]), key=lambda so: so["customer"]
+	):
 		sales_dict[customer] = {row.sales_order for row in rows}
 
 	if sales_dict:
 		delivery_note = create_dn_with_so(sales_dict, pick_list)
 
-	if not all(item.sales_order for item in pick_list.locations):
+	if any(
+		not row.sales_order and flt(row.picked_qty) > flt(row.delivered_qty) for row in pick_list.locations
+	):
 		delivery_note = create_dn_wo_so(pick_list)
+
+	if not delivery_note:
+		frappe.throw(_("Nothing picked in this Pick List is left to deliver."))
 
 	frappe.msgprint(_("Delivery Note(s) created for the Pick List"))
 	return delivery_note
 
 
+def validate_no_draft_delivery_note(pick_list):
+	"""In v14 the first Delivery Note of a Pick List, even a draft, hid its Create button. v16 only warns on
+	the form and the Delivery Note is also made in the background, so a draft blocks another one here."""
+	drafts = frappe.get_all(
+		DELIVERY_NOTE,
+		filters=[
+			[DELIVERY_NOTE, "docstatus", "=", 0],
+			[DELIVERY_NOTE_ITEM, "against_pick_list", "=", pick_list.name],
+		],
+		pluck="name",
+		distinct=True,
+	)
+	if not drafts:
+		return
+	if not frappe.has_permission(DELIVERY_NOTE, "read"):
+		# the block applies to every user, but only a user who may read Delivery Notes is shown which one
+		frappe.throw(
+			_("A draft Delivery Note already exists for this Pick List. Submit or delete it first."),
+			title=_("Draft Delivery Note Exists"),
+		)
+	frappe.throw(
+		_("Draft Delivery Note {0} already exists for this Pick List. Submit or delete it first.").format(
+			", ".join(get_link_to_form(DELIVERY_NOTE, name) for name in drafts)
+		),
+		title=_("Draft Delivery Note Exists"),
+	)
+
+
 def create_dn_with_so(sales_dict, pick_list):
 	delivery_note = None
+	created_delivery_note = None
 
 	item_table_mapper = {
 		"doctype": "Delivery Note Item",
@@ -238,19 +305,30 @@ def create_dn_with_so(sales_dict, pick_list):
 			# map all items of all sales orders of that customer
 			for so in sales_dict[customer]:
 				map_pl_locations(pick_list, item_table_mapper, delivery_note, so)
+			if not delivery_note.get("items"):
+				# everything picked for this customer was delivered already
+				continue
 			delivery_note.flags.ignore_mandatory = True
 			# v16 fills each packed item's warehouse, batch and serial no from its Pick List row on save
 			delivery_note.insert()
+			created_delivery_note = delivery_note
 
-	return delivery_note
+	return created_delivery_note
 
 
 def map_pl_locations(pick_list, item_mapper, delivery_note, sales_order=None):
 	# Same answer for every row of this sales order, so ask once.
 	is_internal_customer = frappe.get_value("Sales Order", sales_order, "is_internal_customer")
+	moved_serial_nos = get_moved_serial_nos(
+		[location for location in pick_list.locations if location.sales_order == sales_order]
+	)
 
 	for location in pick_list.locations:
 		if location.sales_order != sales_order or location.product_bundle_item:
+			continue
+
+		# only what is left to deliver, as core does: an earlier Delivery Note may have taken part of it
+		if flt(location.picked_qty) - flt(location.delivered_qty) <= 0:
 			continue
 
 		if location.sales_order_item:
@@ -267,9 +345,14 @@ def map_pl_locations(pick_list, item_mapper, delivery_note, sales_order=None):
 			# v16 links each row to its Pick List: status, delivered qty and packed items read it
 			dn_item.against_pick_list = pick_list.name
 			dn_item.warehouse = location.warehouse
-			dn_item.qty = flt(location.picked_qty) / (flt(location.conversion_factor) or 1)
+			dn_item.qty = flt(location.picked_qty - location.delivered_qty) / (
+				flt(location.conversion_factor) or 1
+			)
 			dn_item.batch_no = location.batch_no
-			dn_item.serial_no = location.serial_no
+			dn_item.serial_no = get_pending_serial_nos(location, moved_serial_nos)
+			# as core: the row keeps using its batch and serial fields, so a changed qty is not checked against a
+			# copy of the Pick List's Serial and Batch Bundle made for the full picked qty
+			dn_item.use_serial_batch_fields = location.use_serial_batch_fields
 			if is_internal_customer:  # custom change
 				# dn_item.warehouse = pick_list.parent_warehouse
 				dn_item.target_warehouse = pick_list.intransit_warehouse
@@ -283,7 +366,6 @@ def map_pl_locations(pick_list, item_mapper, delivery_note, sales_order=None):
 	delivery_note.set_target_warehouse = pick_list.intransit_warehouse
 	# delivery_note.actual_target_warehouse = pick_list.set_target_warehouse
 	delivery_note.parent_warehouse = pick_list.parent_warehouse
-	delivery_note.pick_list = pick_list.name
 	delivery_note.customer_order_ids = pick_list.customer_order_ids
 	delivery_note.company = pick_list.company
 	delivery_note.customer = frappe.get_value("Sales Order", sales_order, "customer")

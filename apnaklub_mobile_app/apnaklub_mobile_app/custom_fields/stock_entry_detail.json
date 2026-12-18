@@ -12,7 +12,7 @@
             "fieldtype": "Link",
             "label": "Source Warehouse Type",
             "fieldname": "custom_source_warehouse_type",
-            "insert_after": "warehouse_type",
+            "insert_after": "s_warehouse",
             "options": "Warehouse Type",
             "fetch_from": "s_warehouse.warehouse_type",
             "read_only": 1,

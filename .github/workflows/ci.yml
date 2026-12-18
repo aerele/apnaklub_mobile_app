@@ -90,7 +90,7 @@ jobs:
           bench --site test_site install-app erpnext
           bench --site test_site install-app india_compliance
           bench --site test_site install-app apnaklub_mobile_app
-          # custom fields and property setters are synced in after_migrate, not on install
+          # after_install creates the custom fields and property setters; migrate checks a fresh install migrates clean
           bench --site test_site migrate
         env:
           CI: "Yes"

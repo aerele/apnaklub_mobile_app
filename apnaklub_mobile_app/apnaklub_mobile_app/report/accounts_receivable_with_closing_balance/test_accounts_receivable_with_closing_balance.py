@@ -507,6 +507,41 @@ class TestAccountsReceivableWithClosingBalance(IntegrationTestCase):
 				report = self.assert_equal_to_core(report_date="2015-07-15", **extra)
 				self.assertEqual({row.party for row in as_rows((None, report.data))}, parties)
 
+	def test_a_closing_run_by_a_limited_user_still_holds_every_customer(self):
+		# the job runs as whoever queued it, and every user reads the same closing
+		first, second, third = self.make_filter_documents()
+		closing = self.close("2015-06-30", run=False)
+		make_limited_user(first)
+		self.addCleanup(delete_limited_user)
+
+		frappe.set_user(LIMITED_USER)
+		run_closing(closing.name)
+		frappe.set_user("Administrator")
+
+		stored = set(frappe.get_all(RCB, {"receivable_closing_voucher": closing.name}, pluck="party"))
+		self.assertEqual(stored, {first, second, third})
+
+	def test_a_user_limited_on_what_a_closing_cannot_hold_gets_the_core_report(self):
+		# a closing keeps no sales person, project or finance book, and sums every cost center of a voucher,
+		# while core limits the ledger entries by each of them
+		self.make_filter_documents()
+		self.close("2015-06-30")
+		if not frappe.db.exists("Finance Book", "_ARC Book"):
+			frappe.get_doc({"doctype": "Finance Book", "finance_book_name": "_ARC Book"}).insert()
+		self.addCleanup(delete_limited_user)
+		for allow, value in (
+			("Sales Person", SALES_PERSON),
+			("Finance Book", "_ARC Book"),
+			("Cost Center", f"Main - {ABBR}"),
+		):
+			with self.subTest(allow):
+				make_limited_user(value, allow)
+				frappe.set_user(LIMITED_USER)
+				filters = self.filters("2015-07-15")
+				self.assertFalse(use_closing(frappe._dict(filters)))
+				self.assertEqual(execute(filters), core_execute(filters))
+				delete_limited_user()
+
 	def test_filters_a_closing_cannot_answer_give_the_core_report(self):
 		self.make_documents()
 		self.close("2015-06-30")
@@ -808,8 +843,8 @@ def make_customer_tree_masters():
 	).insert()
 
 
-def make_limited_user(customer):
-	"""An Accounts User limited to one customer by a user permission."""
+def make_limited_user(value, allow="Customer"):
+	"""An Accounts User limited by a user permission, to one customer unless told otherwise."""
 	if not frappe.db.exists("User", LIMITED_USER):
 		frappe.get_doc(
 			{
@@ -821,7 +856,7 @@ def make_limited_user(customer):
 			}
 		).insert(ignore_permissions=True)
 	frappe.get_doc(
-		{"doctype": "User Permission", "user": LIMITED_USER, "allow": "Customer", "for_value": customer}
+		{"doctype": "User Permission", "user": LIMITED_USER, "allow": allow, "for_value": value}
 	).insert(ignore_permissions=True)
 	frappe.db.commit()  # nosemgrep
 

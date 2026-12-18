@@ -85,6 +85,9 @@ def update_received_qty_in_delivery_note(self):
 			["total_qty", "total_returned_qty"],
 			as_dict=True,
 		)
+		if not dn_detail:
+			# the Delivery Note the receipt points at is gone, so there is no status to set on it
+			return
 		purchase_receipt_status = ""
 		if not pr_submitted_count:
 			purchase_receipt_status = "Not Received"

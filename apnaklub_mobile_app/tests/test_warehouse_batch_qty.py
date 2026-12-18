@@ -98,3 +98,23 @@ class TestWarehouseBatchQty(IntegrationTestCase):
 		finally:
 			# the other tests read the stock as set up
 			frappe.db.rollback(save_point="move_out")
+
+	def test_a_batch_expiring_today_is_still_listed(self):
+		# a batch can be used on its last day, as core's batch picking allows
+		frappe.db.savepoint("expiry")
+		try:
+			frappe.db.set_value("Batch", BATCH_B, "expiry_date", nowdate())
+			self.assertIn((BATCH_B, STORES, 10), self.batch_qty(warehouse=STORES))
+		finally:
+			frappe.db.rollback(save_point="expiry")
+
+	def test_expiry_follows_the_site_date_not_the_database_date(self):
+		# between midnight and 05:30 IST the site (IST) is a day ahead of a database server on UTC;
+		# freezing the time moves the site date only, as that gap does
+		frappe.db.savepoint("expiry")
+		try:
+			frappe.db.set_value("Batch", BATCH_B, "expiry_date", nowdate())
+			with self.freeze_time(add_days(nowdate(), 1)):
+				self.assertNotIn(BATCH_B, {row[0] for row in self.batch_qty(warehouse=STORES)})
+		finally:
+			frappe.db.rollback(save_point="expiry")

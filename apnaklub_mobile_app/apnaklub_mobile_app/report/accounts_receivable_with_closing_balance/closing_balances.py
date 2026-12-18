@@ -26,12 +26,18 @@ from erpnext.accounts.report.accounts_receivable.accounts_receivable import (
 )
 from erpnext.accounts.utils import build_qb_match_conditions
 from frappe import qb
+from frappe.core.doctype.user_permission.user_permission import get_user_permissions
 from frappe.query_builder import Criterion, Order
 from frappe.query_builder.functions import Substring
 from frappe.utils import cint, create_batch, flt, getdate, nowdate
 
 CLOSING_VOUCHER = "Receivable Closing Voucher"
 CLOSING_BALANCE = "Receivable Closing Balance"
+LEDGER = "Payment Ledger Entry"
+# core limits a receivable report by the sales persons a user is permitted, besides the ledger links
+SALES_PERSON = "Sales Person"
+# a closing row sums a voucher's entries of every cost center, so it cannot drop the entries of one, as core does
+COST_CENTER = "Cost Center"
 PARTY_TYPE = "Customer"
 REPORT_ARGS = {"account_type": "Receivable", "naming_by": ["Selling Settings", "cust_master_name"]}
 AMOUNTS = ("invoiced", "paid", "credit_note")
@@ -73,7 +79,26 @@ def use_closing(filters):
 		return False
 	if filters.get("party_type") not in (None, "", PARTY_TYPE):
 		return False
+	if has_permissions_a_closing_cannot_apply():
+		return False
 	return not any(filters.get(dimension) for dimension in get_accounting_dimensions())
+
+
+def has_permissions_a_closing_cannot_apply():
+	"""Whether the user is limited on something a stored closing cannot answer.
+
+	Core limits the ledger by the user's permissions on every doctype a ledger entry links to, and on Sales
+	Person. A closing row keeps fewer links, so a user limited on one it lacks gets core's own report.
+	"""
+	user_permissions = get_user_permissions()
+	if not user_permissions:
+		return False
+	ledger_links = {df.options for df in frappe.get_meta(LEDGER).get_link_fields()}
+	closing_links = {df.options for df in frappe.get_meta(CLOSING_BALANCE).get_link_fields()}
+	return any(
+		doctype in user_permissions
+		for doctype in (ledger_links - closing_links) | {SALES_PERSON, COST_CENTER}
+	)
 
 
 def get_latest_closing(company, on_or_before, closing_types=None):
@@ -104,6 +129,9 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 		self.closing = closing
 		# the customers whose closing rows were set aside for their whole ledger
 		self.reread_parties = set()
+		# set up here too, so a core path that reads invoice details before build_voucher_balance finds them
+		self.invoice_details = frappe._dict()
+		self.invoice_details_read = set()
 
 	def get_data(self):
 		self.get_sales_invoices_or_customers_based_on_sales_person()
@@ -178,7 +206,7 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 		entries through the against voucher index. Entries outside the report's other filters are harmless:
 		only those with both rows in the report are moved.
 		"""
-		link, invoice = qb.DocType("Payment Ledger Entry").as_("link"), qb.DocType("Payment Ledger Entry")
+		link, invoice = qb.DocType(LEDGER).as_("link"), qb.DocType(LEDGER)
 		query = (
 			qb.from_(invoice)
 			.inner_join(link)
@@ -338,7 +366,6 @@ class ClosingReceivablePayableReport(ReceivablePayableReport):
 
 		The party is a dynamic link, so match conditions do not apply these permissions.
 		"""
-		from frappe.core.doctype.user_permission.user_permission import get_user_permissions
 		from frappe.permissions import get_allowed_docs_for_doctype
 
 		user_permissions = get_user_permissions()
