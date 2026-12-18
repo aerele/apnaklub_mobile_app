@@ -1,26 +1,37 @@
 """PO budget flow: deduction on approval, over-budget block, refund on cancel, switch off, missing budget."""
+
+import json
 from contextlib import contextmanager
+from unittest.mock import patch
 
 import frappe
 from erpnext.accounts.utils import get_fiscal_year
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils import flt, nowdate
+from frappe.utils.nestedset import get_root_of
 
 from apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order import (
 	my_update_status,
 	on_update_after_submit,
 )
-from apnaklub_mobile_app.apnaklub_mobile_app.doctype.po_budgeting.po_budgeting import update_po_budget
+from apnaklub_mobile_app.apnaklub_mobile_app.doctype.po_budgeting.po_budgeting import (
+	POBudgeting,
+	update_po_budget,
+)
 
 DEPARTMENT_NAME = "PO Budget Test Dept"
 NO_BUDGET_DEPARTMENT_NAME = "PO Budget Test Dept Without Budget"
 SUPPLIER = "PO Budget Test Supplier"
+SUPPLIER_GROUP = "_Test Supplier Group"
 ITEM = "PO-BUDGET-TEST-ITEM"
 MONTHLY_BUDGET = 10000
+CORE_CLOSE_OR_UNCLOSE = (
+	"erpnext.buying.doctype.purchase_order.purchase_order.close_or_unclose_purchase_orders"
+)
 
 
-class TestPOBudget(FrappeTestCase):
+class TestPOBudget(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
@@ -122,6 +133,88 @@ class TestPOBudget(FrappeTestCase):
 		my_update_status("Closed", po.name)
 		self.assertEqual(frappe.db.get_value("Purchase Order", po.name, "status"), "Closed")
 		self.assertEqual(frappe.db.count("Error Log"), existing_error_logs)
+
+	def test_form_close_releases_budget_and_reopen_books_it_again(self):
+		po = self.make_approved_po(rate=4000)
+
+		my_update_status("Closed", po.name)
+		self.assert_budget(remaining=MONTHLY_BUDGET, utilized=0, rows=[])
+
+		my_update_status("Submitted", po.name)
+		self.assert_budget(remaining=MONTHLY_BUDGET - 4000, utilized=4000, rows=[4000])
+
+	def test_list_close_releases_budget_and_reopen_books_it_again(self):
+		"""The list view action must leave the budget as the form's Close and Re-open buttons do."""
+		po = self.make_approved_po(rate=4000)
+
+		self.list_view_action([po.name], "Closed")
+		self.assertEqual(frappe.db.get_value("Purchase Order", po.name, "status"), "Closed")
+		self.assert_budget(remaining=MONTHLY_BUDGET, utilized=0, rows=[])
+
+		self.list_view_action([po.name], "Draft")
+		self.assertEqual(frappe.db.get_value("Purchase Order", po.name, "status"), "To Receive and Bill")
+		self.assert_budget(remaining=MONTHLY_BUDGET - 4000, utilized=4000, rows=[4000])
+
+	def test_form_close_then_list_reopen_does_not_leave_the_po_unbooked(self):
+		po = self.make_approved_po(rate=4000)
+
+		my_update_status("Closed", po.name)
+		self.list_view_action([po.name], "Draft")
+
+		self.assert_budget(remaining=MONTHLY_BUDGET - 4000, utilized=4000, rows=[4000])
+
+	def test_list_close_handles_every_selected_po(self):
+		first = self.make_approved_po(rate=4000)
+		second = self.make_approved_po(rate=1000)
+
+		self.list_view_action([first.name, second.name], "Closed")
+
+		self.assert_budget(remaining=MONTHLY_BUDGET, utilized=0, rows=[])
+
+	def test_booking_failure_fails_the_submit_and_books_nothing(self):
+		"""A budget that cannot be saved must not leave a submitted PO that holds no budget."""
+		po = self.make_po(rate=4000).insert()
+		frappe.db.savepoint("before_submit")
+
+		with patch.object(POBudgeting, "save", side_effect=frappe.TimestampMismatchError):
+			with self.assertRaisesRegex(frappe.ValidationError, "Please try again"):
+				po.submit()
+		# the request would roll back on the error; do the same here
+		frappe.db.rollback(save_point="before_submit")
+
+		self.assertEqual(frappe.db.get_value("Purchase Order", po.name, "docstatus"), 0)
+		self.assertEqual(frappe.db.get_value("Purchase Order", po.name, "custom_po_budgeting_enable"), 0)
+		self.assert_budget(remaining=MONTHLY_BUDGET, utilized=0, rows=[])
+
+	def test_booking_is_refused_when_the_locked_budget_is_too_low(self):
+		"""validate reads a snapshot; the booking itself checks the latest figure under the row lock."""
+		po = self.make_po(rate=4000).insert()
+		frappe.db.set_value(
+			"PO Budget",
+			{"parent": self.department, "start_date": ("<=", nowdate()), "end_date": (">=", nowdate())},
+			"remaining_budget",
+			1000,
+		)
+
+		with patch("apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order.check_amount"):
+			with self.assertRaisesRegex(frappe.ValidationError, "exceeds the remaining budget"):
+				po.submit()
+
+	def list_view_action(self, names, status):
+		"""Call what the Purchase Order list view calls, resolved through the hooks as a real request is."""
+		overrides = frappe.get_hooks("override_whitelisted_methods")
+		method = frappe.get_attr(overrides.get(CORE_CLOSE_OR_UNCLOSE, [CORE_CLOSE_OR_UNCLOSE])[-1])
+		method(names=json.dumps(names), status=status)
+
+	def assert_budget(self, remaining, utilized, rows):
+		"""The month's figures, and every Budget Utilized amount of the department."""
+		row = self.budget_row()
+		self.assertEqual(flt(row.remaining_budget), remaining)
+		self.assertEqual(flt(row.utilized_amount), utilized)
+		booked = frappe.get_all(
+			"Budget Utilized", filters={"parent": self.department}, pluck="utilized_amount"
+		)
+		self.assertEqual(sorted(booked), rows)
 
 	def make_po(self, rate, department=None):
 		po = frappe.new_doc("Purchase Order")
@@ -229,8 +322,21 @@ def make_department(company, department_name=DEPARTMENT_NAME):
 def make_supplier():
 	if not frappe.db.exists("Supplier", SUPPLIER):
 		frappe.get_doc(
-			{"doctype": "Supplier", "supplier_name": SUPPLIER, "supplier_group": "All Supplier Groups"}
+			{"doctype": "Supplier", "supplier_name": SUPPLIER, "supplier_group": make_supplier_group()}
 		).insert()
+
+
+def make_supplier_group():
+	"""A non-group Supplier Group for test Suppliers: a Supplier may not use a group one."""
+	if not frappe.db.exists("Supplier Group", SUPPLIER_GROUP):
+		frappe.get_doc(
+			{
+				"doctype": "Supplier Group",
+				"supplier_group_name": SUPPLIER_GROUP,
+				"parent_supplier_group": get_root_of("Supplier Group"),
+			}
+		).insert()
+	return SUPPLIER_GROUP
 
 
 def make_item():

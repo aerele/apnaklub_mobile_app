@@ -23,7 +23,7 @@ from erpnext.selling.doctype.sales_order.sales_order import (
 from erpnext.stock.doctype.stock_entry.stock_entry_utils import make_stock_entry
 from erpnext.stock.stock_balance import get_reserved_qty
 from frappe.desk.query_report import run as run_report
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, flt, now_datetime, nowdate
 
 from apnaklub_mobile_app.apnaklub_mobile_app.report.sales_order_reservation_status.sales_order_reservation_status import (
@@ -39,7 +39,7 @@ from apnaklub_mobile_app.apnaklub_mobile_app.report.sales_order_reservation_stat
 	get_reason_not_to_close,
 	get_summary_html,
 )
-from apnaklub_mobile_app.tests.test_po_budget import record_queries
+from apnaklub_mobile_app.tests.test_po_budget import make_supplier_group, record_queries
 
 REPORT = "Sales Order Reservation Status"
 COMPANY = "Apnaklub Test"
@@ -47,6 +47,7 @@ CUSTOMER = "ZZ SOR Customer"
 OTHER_CUSTOMER = "ZZ SOR Other Customer"
 SUPPLIER = "ZZ SOR Supplier"
 TERRITORY = "ZZ SOR Territory"  # of OTHER_CUSTOMER only
+NO_ACCESS_ROLE = "ZZ SOR No Access"  # a desk role with no permission on Sales Order
 ITEM_A, ITEM_B, ITEM_NS = "ZZ-SOR-A", "ZZ-SOR-B", "ZZ-SOR-NONSTOCK"
 ITEM_BOX = "ZZ-SOR-BOX"  # stock UOM Nos, 12 per Box
 BUNDLE, BUNDLE_AB = "ZZ-SOR-BUNDLE", "ZZ-SOR-BUNDLE-AB"  # A x2 + non-stock x1; A x1 + B x1
@@ -57,7 +58,7 @@ RATE = 100
 MODULE = "apnaklub_mobile_app.apnaklub_mobile_app.report.sales_order_reservation_status.sales_order_reservation_status"
 
 
-class TestSalesOrderReservationStatus(FrappeTestCase):
+class TestSalesOrderReservationStatus(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		# cleanups run last-in-first-out: registered before the base class's rollback, this runs after it,
@@ -1027,7 +1028,8 @@ class TestSalesOrderReservationStatus(FrappeTestCase):
 
 	def test_close_sales_orders_is_a_post_only_whitelisted_method(self):
 		self.assertIn(close_sales_orders, frappe.whitelisted)
-		self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[close_sales_orders], ["POST"])
+		# list(): v16 stores the methods as a tuple
+		self.assertEqual(list(frappe.allowed_http_methods_for_whitelisted_func[close_sales_orders]), ["POST"])
 
 	# ---- Show Items: the lines behind an order's reserved qty ----------------------------------------------------
 
@@ -1196,7 +1198,7 @@ class TestSalesOrderReservationStatus(FrappeTestCase):
 				)
 				self.assertEqual(get_order_items(order.name)["sales_order"], order.name)
 				frappe.set_user("Administrator")
-		frappe.set_user(self.make_user("zz-sor-items-nobody@example.com", "Blogger"))
+		frappe.set_user(self.make_user("zz-sor-items-nobody@example.com", make_role(NO_ACCESS_ROLE)))
 		with self.assertRaises(frappe.PermissionError):
 			get_order_items(order.name)
 
@@ -1385,6 +1387,12 @@ def set_modified(doc, days_ago):
 	)
 
 
+def make_role(name):
+	if not frappe.db.exists("Role", name):
+		frappe.get_doc({"doctype": "Role", "role_name": name, "desk_access": 1}).insert()
+	return name
+
+
 def make_customer(name, territory="All Territories"):
 	if not frappe.db.exists("Customer", name):
 		frappe.get_doc(
@@ -1401,7 +1409,7 @@ def make_customer(name, territory="All Territories"):
 def make_supplier():
 	if not frappe.db.exists("Supplier", SUPPLIER):
 		frappe.get_doc(
-			{"doctype": "Supplier", "supplier_name": SUPPLIER, "supplier_group": "All Supplier Groups"}
+			{"doctype": "Supplier", "supplier_name": SUPPLIER, "supplier_group": make_supplier_group()}
 		).insert()
 
 

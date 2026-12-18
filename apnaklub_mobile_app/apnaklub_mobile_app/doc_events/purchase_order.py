@@ -1,3 +1,5 @@
+import json
+
 import frappe
 from erpnext.accounts.utils import get_fiscal_year
 from erpnext.buying.doctype.purchase_order.purchase_order import update_status
@@ -72,6 +74,39 @@ def my_update_status(status, name):
 			# 	return
 			else:
 				reopen_po(po)
+
+
+# nosemgrep: frappe-semgrep-rules.rules.security.missing-argument-type-hint
+@frappe.whitelist(methods=["POST"])
+def my_close_or_unclose_purchase_orders(names, status):
+	"""List view Close / Re-open with the same budget handling as the form.
+
+	Core's list action calls the document method directly, so it skips the budget release and re-booking
+	that `my_update_status` does for the form buttons. The checks and the rules for which orders change
+	are core's; each change itself goes through `my_update_status`.
+	"""
+	frappe.has_permission("Purchase Order", "write", throw=True)
+
+	names = json.loads(names)
+	for name in names:
+		if not isinstance(name, str):
+			frappe.throw(_("Invalid name"), frappe.PermissionError)
+
+		# doctype level permission alone would let a user restricted to one company change another company's orders
+		po = frappe.get_lazy_doc("Purchase Order", name, check_permission="submit")
+		if po.docstatus == 1:
+			if status == "Closed":
+				if po.status not in ("Cancelled", "Closed") and (
+					po.per_received < 100 or po.per_billed < 100
+				):
+					my_update_status(status, name)
+			else:
+				if po.status == "Closed":
+					# the form's Re-open button sends "Submitted", the status the budget re-booking listens for
+					my_update_status("Submitted", name)
+			po.update_blanket_order()
+
+	frappe.local.message_log = []
 
 
 def on_update_after_submit(self, method):
@@ -181,12 +216,18 @@ def on_update(self, method):
 		budgeting_name = get_po_budgeting_name(self)
 		if not budgeting_name:
 			return
-		doc = frappe.get_doc("PO Budgeting", budgeting_name)
+		books_budget = self.status == "To Receive and Bill" and self.workflow_state == "Approved"
+		# Lock the budget row while booking so two approvals in one department take turns. A plain read keeps
+		# the snapshot from validate, whose `modified` is stale as soon as the other approval commits.
+		doc = frappe.get_doc("PO Budgeting", budgeting_name, for_update=books_budget)
 		# doc2 = frappe.get_doc("Purchase Order Budgeting", "Purchase Order Budgeting")
 
-		if self.status == "To Receive and Bill" and self.workflow_state == "Approved":
+		if books_budget:
 			d = get_budget_row(doc, self.transaction_date)
 			if d:
+				# validate checked a snapshot taken before the lock; check again on the locked, latest figure
+				if flt(d.remaining_budget) < flt(self.grand_total):
+					throw_over_budget()
 				d.remaining_budget = flt(d.remaining_budget) - flt(self.grand_total)
 				d.utilized_amount = flt(d.utilized_amount) + flt(self.grand_total)
 				doc.append(
@@ -210,8 +251,22 @@ def on_update(self, method):
 			# doc2.reload()
 			# doc2.save(ignore_permissions=True)
 
+	except frappe.TimestampMismatchError:
+		# Fail closed: a submitted PO that holds no budget would later release money it never booked. Raising rolls
+		# the whole submit back, so the user can simply submit again.
+		frappe.throw(
+			_(
+				"The budget for department {0} was updated by another request while this Purchase Order was being booked. Please try again."
+			).format(self.custom_department),
+			exc=frappe.TimestampMismatchError,
+		)
+	except frappe.ValidationError:
+		# an expected refusal such as the over-budget message: show it as it is
+		raise
 	except Exception:
+		# Same reason: never leave a submitted PO unbooked. The traceback is logged and the submit rolls back.
 		log_budget_error(self, "Budget booking")
+		raise
 
 
 @frappe.whitelist()
@@ -614,6 +669,12 @@ def get_po_budgeting_name(po):
 	fiscal_year = get_fiscal_year(po.transaction_date, as_dict=True)
 	return frappe.db.get_value(
 		"PO Budgeting", {"department": po.custom_department, "custom_fiscal_year": fiscal_year["name"]}
+	)
+
+
+def throw_over_budget():
+	frappe.throw(
+		_("PO amount exceeds the remaining budget for the selected period. Please contact the Accounts Team.")
 	)
 
 

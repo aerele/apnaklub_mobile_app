@@ -12,7 +12,7 @@ import time
 from unittest import SkipTest, mock
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils.background_jobs import create_job_id, get_jobs, get_redis_conn
 from frappe.utils.background_jobs import enqueue as real_enqueue
 from rq.job import Job
@@ -47,7 +47,7 @@ class FakeClock:
 		self.now += self.step
 
 
-class BulkTestCase(FrappeTestCase):
+class BulkTestCase(IntegrationTestCase):
 	def setUp(self):
 		self.old_logs = set(frappe.get_all("Error Log", pluck="name"))
 		self.addCleanup(self.remove_error_logs)
@@ -84,7 +84,7 @@ class BulkTestCase(FrappeTestCase):
 		return enqueue
 
 
-class TestEligibleBins(FrappeTestCase):
+class TestEligibleBins(IntegrationTestCase):
 	def tearDown(self):
 		frappe.db.rollback()
 
@@ -238,7 +238,8 @@ class TestStartAndInfo(BulkTestCase):
 
 	def test_only_post_requests_are_allowed(self):
 		for endpoint in (start_bin_recalculation, get_bin_recalculation_info):
-			self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[endpoint], ["POST"])
+			# list(): v16 stores the methods as a tuple
+			self.assertEqual(list(frappe.allowed_http_methods_for_whitelisted_func[endpoint]), ["POST"])
 
 
 class TestRunBinRecalculation(BulkTestCase):

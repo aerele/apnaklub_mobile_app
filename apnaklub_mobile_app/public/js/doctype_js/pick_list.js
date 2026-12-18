@@ -23,7 +23,35 @@ frappe.ui.form.on("Pick List", {
 			}
 		}
 	},
+	refresh: function (frm) {
+		hide_delivery_note_button_while_a_draft_exists(frm);
+	},
 });
+
+// As in v14, a Pick List with a draft Delivery Note offers no second one: the draft is submitted or deleted first.
+// The server refuses it too, for the mobile app and the background job.
+function hide_delivery_note_button_while_a_draft_exists(frm) {
+	if (frm.doc.docstatus !== 1 || frm.doc.purpose !== "Delivery" || frm.doc.status === "Completed") return;
+	// a user who cannot read Delivery Notes cannot make one either, and v14 showed no error here
+	if (!frappe.model.can_read("Delivery Note")) return;
+
+	const pick_list = frm.doc.name;
+	frappe
+		.xcall("erpnext.stock.doctype.pick_list.pick_list.get_existing_drafts", {
+			source_name: pick_list,
+			target_doctype: "Delivery Note",
+		})
+		.then((drafts) => {
+			// the form may show another Pick List by the time the answer comes
+			if (drafts.length && frm.doc.name === pick_list) {
+				frm.remove_custom_button("Delivery Note", "Create");
+			}
+		})
+		.catch((error) => {
+			// the server still refuses a second Delivery Note; opening the form shows no error, as in v14
+			console.error(error);
+		});
+}
 
 // One request for all sales orders instead of one per row.
 function set_warehouse_from_sales_orders(frm) {

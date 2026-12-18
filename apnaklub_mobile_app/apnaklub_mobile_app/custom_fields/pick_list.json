@@ -57,7 +57,7 @@
             "label": "Delivery Note Status",
             "fieldname": "delivery_note_status",
             "insert_after": "section_break_dnwpq",
-            "options": "\nDelivery Note Created\nDelivery Note Submitted\nDelivery Note Cancelled",
+            "options": "\nDelivery Note Created\nDelivery Note Submitted\nDelivery Note Cancelled\nDelivery Note Creation Failed",
             "no_copy": 1,
             "in_list_view": 1,
             "in_standard_filter": 1,

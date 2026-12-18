@@ -14,7 +14,7 @@ month with entries). Each automatic closing makes the next one when it completes
 then the daily job and each Period Closing Voucher do. Nothing is made while both are unticked.
 """
 
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 
 import frappe
 from frappe import _
@@ -433,19 +433,35 @@ def build_batch(name, batch):
 	for chunk in create_batch(sorted(unchanged), COPY_CHUNK):
 		vouchers += copy_balances(doc, previous.name, chunk)
 	if parties:
-		report = ClosingReceivablePayableReport(
-			{
-				"company": doc.company,
-				"report_date": doc.closing_date,
-				"party_type": PARTY_TYPE,
-				"party": parties,
-			},
-			previous,
-		)
-		vouchers += insert_balances(doc, report.get_open_vouchers())
+		with without_user_restrictions():
+			report = ClosingReceivablePayableReport(
+				{
+					"company": doc.company,
+					"report_date": doc.closing_date,
+					"party_type": PARTY_TYPE,
+					"party": parties,
+				},
+				previous,
+			)
+			open_vouchers = report.get_open_vouchers()
+		vouchers += insert_balances(doc, open_vouchers)
 	set_batch(batch, status="Completed", parties=len(active | unchanged), vouchers=vouchers)
 	# each batch is saved on its own, so a failing batch does not undo the others
 	frappe.db.commit()  # nosemgrep
+
+
+@contextmanager
+def without_user_restrictions():
+	"""Read the ledger as Administrator: the job runs as whoever queued it, and a closing is shared by every
+	user, so it must hold all vouchers. Each reader's own permissions are applied when the report is run."""
+	user = frappe.session.user
+	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-setuser -- closing build reads the ledger only, restored in finally
+	frappe.set_user("Administrator")
+	try:
+		yield
+	finally:
+		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-setuser -- restores the user who queued the job
+		frappe.set_user(user)
 
 
 def get_previous_closing(doc):

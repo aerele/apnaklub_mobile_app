@@ -1,19 +1,20 @@
 """Remaining-items lists for the handheld: barcodes are fetched once, not once per line."""
+
 import json
 from types import SimpleNamespace
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, nowdate
 
 from apnaklub_mobile_app.api.purchase_order import get_remaining_purchase_order_items
-from apnaklub_mobile_app.tests.test_po_budget import record_queries, set_po_budgeting
+from apnaklub_mobile_app.tests.test_po_budget import make_supplier_group, record_queries, set_po_budgeting
 
 SUPPLIER = "Remaining Items Test Supplier"
 ITEM_PREFIX = "REMAINING-TEST-"
 
 
-class TestRemainingItems(FrappeTestCase):
+class TestRemainingItems(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
@@ -21,7 +22,7 @@ class TestRemainingItems(FrappeTestCase):
 		cls.warehouse = frappe.db.get_value("Warehouse", {"company": cls.company, "is_group": 0}, "name")
 		if not frappe.db.exists("Supplier", SUPPLIER):
 			frappe.get_doc(
-				{"doctype": "Supplier", "supplier_name": SUPPLIER, "supplier_group": "All Supplier Groups"}
+				{"doctype": "Supplier", "supplier_name": SUPPLIER, "supplier_group": make_supplier_group()}
 			).insert()
 		for i in range(15):
 			make_item(f"{ITEM_PREFIX}{i:02d}", [f"9900000000{i:03d}", f"9900000000{i:03d}X"])

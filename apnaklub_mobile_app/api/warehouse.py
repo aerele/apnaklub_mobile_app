@@ -3,7 +3,8 @@ import json
 import frappe
 from frappe import _
 from frappe.query_builder import Criterion
-from frappe.query_builder.functions import CurDate, Sum
+from frappe.query_builder.functions import Sum
+from frappe.utils import today
 
 
 @frappe.whitelist()
@@ -150,13 +151,18 @@ def get_batch_qty(item_code=None, warehouse=None, parent_warehouse=None):
 	# 	).run(as_dict=True)
 
 	sle = frappe.qb.DocType("Stock Ledger Entry")
+	# v16 keeps the batch and its qty on the Serial and Batch Bundle rows, not on the ledger entry
+	batch_entry = frappe.qb.DocType("Serial and Batch Entry")
 	batch = frappe.qb.DocType("Batch")
 	wh = frappe.qb.DocType("Warehouse")
-	conditions = [sle.is_cancelled == 0, batch.expiry_date >= CurDate(), wh.disabled == 0]
+	# the site's date, as core's batch picking uses: the database server's date can be a day apart
+	conditions = [sle.is_cancelled == 0, batch.expiry_date >= today(), wh.disabled == 0]
 	return (
 		frappe.qb.from_(sle)
+		.inner_join(batch_entry)
+		.on(batch_entry.parent == sle.serial_and_batch_bundle)
 		.left_join(batch)
-		.on(batch.name == sle.batch_no)
+		.on(batch.name == batch_entry.batch_no)
 		.left_join(wh)
 		.on(wh.name == sle.warehouse)
 		.select(
@@ -164,7 +170,7 @@ def get_batch_qty(item_code=None, warehouse=None, parent_warehouse=None):
 			batch.name,
 			sle.warehouse,
 			wh.warehouse_name,
-			Sum(sle.actual_qty).as_("batch_qty"),
+			Sum(batch_entry.qty).as_("batch_qty"),
 			batch.manufacturing_date,
 			batch.expiry_date,
 			batch.mfg_code,
@@ -173,8 +179,8 @@ def get_batch_qty(item_code=None, warehouse=None, parent_warehouse=None):
 		.where(
 			Criterion.all([*conditions, *get_stock_filters(sle, wh, item_code, warehouse, parent_warehouse)])
 		)
-		.groupby(sle.batch_no, sle.warehouse)
-		.having(Sum(sle.actual_qty) > 0)
+		.groupby(batch_entry.batch_no, sle.warehouse)
+		.having(Sum(batch_entry.qty) > 0)
 		.orderby(wh.name)
 		.run(as_dict=True)
 	)

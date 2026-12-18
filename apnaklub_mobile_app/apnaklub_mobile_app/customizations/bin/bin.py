@@ -3,11 +3,8 @@
 
 """Recalculate Bin quantities from the stock ledger and open documents.
 
-Backport of ERPNext v15's "Recalculate Bin Qty" button. Only the quantity fields are written; ERPNext's own
-getters and Bin methods do the calculation.
-
-REMOVE ON UPGRADE TO v15: delete the Bin entry in hooks.py (doctype_js), bin.js and `recalculate_bin_qty`
-with its tests. Keep `recalculate_bin`: bulk.py uses it.
+Shared by the bulk recalculation in bulk.py. Only the quantity fields are written; ERPNext's own getters and
+Bin methods do the calculation. A single Bin is recalculated with ERPNext's own "Recalculate Values" button.
 """
 
 import frappe
@@ -18,7 +15,6 @@ from erpnext.stock.stock_balance import (
 	get_planned_qty,
 	get_reserved_qty,
 )
-from frappe import _
 from frappe.utils import flt
 
 QTY_FIELDS = (
@@ -32,41 +28,6 @@ QTY_FIELDS = (
 	"reserved_qty_for_production_plan",
 	"projected_qty",
 )
-
-
-@frappe.whitelist(methods=["POST"])
-def recalculate_bin_qty(bin_name):
-	"""Recalculate one Bin and return its new quantities."""
-	if not isinstance(bin_name, str) or not bin_name:
-		frappe.throw(_("Bin name must be text."), title=_("Invalid Bin"))
-	frappe.has_permission("Repost Item Valuation", "write", throw=True)
-	frappe.has_permission("Bin", "read", bin_name, throw=True)
-
-	if frappe.db.transaction_writes:
-		# the commit below would also save the caller's unfinished writes
-		frappe.throw(_("Recalculate Bin Qty must run in its own request, before any other change."))
-	frappe.db.commit()  # nothing is written yet; this only ends the open read view
-
-	bin_row = frappe.db.get_value("Bin", bin_name, ["item_code", "warehouse"], as_dict=True)
-	if not bin_row:
-		frappe.throw(_("Bin not found"))
-	if is_repost_pending(bin_row.item_code, bin_row.warehouse):
-		frappe.throw(_("Stock reposting is still running for this item; try again after it finishes."))
-
-	# commit before the lock: a posting committed while we wait for it must be visible to the reads after it
-	frappe.db.commit()
-	try:
-		result = recalculate_bin(bin_name)
-	except frappe.QueryTimeoutError:
-		frappe.throw(
-			_("Bin {0} is being updated by another transaction. Try again in a minute.").format(bin_name),
-			title=_("Bin Busy"),
-		)
-	if result is None:
-		frappe.throw(_("Bin not found"))
-
-	frappe.db.commit()
-	return result["after"]
 
 
 def recalculate_bin(bin_name):
@@ -110,23 +71,3 @@ def get_reserved_qty_for_sub_contract(bin_doc):
 		bin_doc.update_reserved_qty_for_sub_contracting(subcontract_doctype=subcontract_doctype)
 		total += flt(bin_doc.reserved_qty_for_sub_contract)
 	return total
-
-
-def is_repost_pending(item_code, warehouse):
-	"""Check for a queued Repost Item Valuation of this item and warehouse, by item or by transaction."""
-	return bool(
-		frappe.db.sql(
-			"""select riv.name from `tabRepost Item Valuation` riv
-		where riv.docstatus = 1 and riv.status in ('Queued', 'In Progress')
-			and (
-				(riv.based_on = 'Item and Warehouse' and riv.item_code = %(item)s and riv.warehouse = %(wh)s)
-				or exists (
-					select 1 from `tabStock Ledger Entry` sle
-					where sle.voucher_type = riv.voucher_type and sle.voucher_no = riv.voucher_no
-						and sle.item_code = %(item)s and sle.warehouse = %(wh)s
-				)
-			)
-		limit 1""",
-			{"item": item_code, "wh": warehouse},
-		)
-	)

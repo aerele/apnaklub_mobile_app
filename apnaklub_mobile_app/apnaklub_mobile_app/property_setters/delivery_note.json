@@ -138,14 +138,6 @@
         },
         {
             "doctype": "Delivery Note",
-            "fieldname": "pick_list",
-            "property": "in_list_view",
-            "value": "0",
-            "property_type": "Check",
-            "for_doctype": false
-        },
-        {
-            "doctype": "Delivery Note",
             "fieldname": "posting_date",
             "property": "in_list_view",
             "value": "1",

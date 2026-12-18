@@ -51,7 +51,7 @@ def update_received_qty_in_po_item(self):
 	total_received_count, pr_submitted_count = frappe.db.get_value(
 		"Purchase Order Item",
 		{"parent": po, "docstatus": ["!=", 2]},
-		["sum(received_qty_saved)" or 0, "sum(received_qty)" or 0],
+		[{"SUM": "received_qty_saved"}, {"SUM": "received_qty"}],
 	)
 	frappe.db.set_value(
 		"Purchase Order",
@@ -76,15 +76,18 @@ def update_received_qty_in_delivery_note(self):
 		total_internal_received_qty, pr_submitted_count = frappe.db.get_value(
 			"Delivery Note Item",
 			{"parent": dn, "docstatus": ["!=", 2]},
-			["sum(internal_received_qty)" or 0, "sum(received_qty)" or 0],
+			[{"SUM": "internal_received_qty"}, {"SUM": "received_qty"}],
 		)
 
 		dn_detail = frappe.db.get_value(
 			"Delivery Note",
 			dn,
-			["sum(total_qty) as total_qty", "sum(total_returned_qty) as total_returned_qty"],
+			["total_qty", "total_returned_qty"],
 			as_dict=True,
 		)
+		if not dn_detail:
+			# the Delivery Note the receipt points at is gone, so there is no status to set on it
+			return
 		purchase_receipt_status = ""
 		if not pr_submitted_count:
 			purchase_receipt_status = "Not Received"
