@@ -3,6 +3,10 @@ import frappe
 
 
 def before_save(doc, method=None):
+	if doc.is_new() and doc.get("custom_cost_center"):
+		# every field of a new document counts as changed, so the parent check below would replace the
+		# cost center entered for a new warehouse (or imported with it) by the parent's or the company's
+		return
 	if (doc.parent_warehouse and not doc.get("custom_cost_center")) or (
 		doc.has_value_changed("parent_warehouse")
 	):

@@ -16,6 +16,7 @@ from apnaklub_mobile_app.tests.fiscal_year_utils import ensure_fiscal_year, forg
 COMPANY = "Apnaklub Test"
 STORES, FINISHED = "Stores - AT", "Finished Goods - AT"
 ITEM = "_WLR Batch Item"
+PLAIN_ITEM = "_WLR Plain Item"
 BATCH_A, BATCH_B = "_WLR-A", "_WLR-B"
 
 RECEIPT_DATE = add_days(nowdate(), -10)
@@ -145,3 +146,33 @@ class TestWarehouseLedgerReportBatch(IntegrationTestCase):
 		)
 		self.assertEqual(rows, [])
 		self.assertEqual(opening["warehouse_qty"], 29)
+
+	def test_an_entry_at_midnight_on_the_from_date_is_counted_once(self):
+		"""The opening is the stock before the From Date; an entry at 00:00:00 on it is a row of the period."""
+		frappe.get_doc(
+			doctype="Item",
+			item_code=PLAIN_ITEM,
+			item_name=PLAIN_ITEM,
+			item_group="All Item Groups",
+			stock_uom="Nos",
+			is_stock_item=1,
+			gst_hsn_code=frappe.db.get_value("Item", {"gst_hsn_code": ("is", "set")}, "gst_hsn_code"),
+		).insert()
+		for posting_date, posting_time, qty in (
+			(add_days(FROM_DATE, -1), "10:00:00", 5),
+			(FROM_DATE, "00:00:00", 7),
+		):
+			make_stock_entry(
+				item_code=PLAIN_ITEM,
+				qty=qty,
+				company=COMPANY,
+				to_warehouse=STORES,
+				rate=100,
+				posting_date=posting_date,
+				posting_time=posting_time,
+			)
+
+		opening, rows = self.report(item_code=PLAIN_ITEM)
+
+		self.assertEqual(opening["warehouse_qty"], 5)
+		self.assertEqual([(row.actual_qty, row.warehouse_qty) for row in rows], [(7, 12)])

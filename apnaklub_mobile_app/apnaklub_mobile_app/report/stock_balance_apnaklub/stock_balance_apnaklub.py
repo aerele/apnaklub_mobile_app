@@ -36,7 +36,8 @@ class StockBalanceReport(CoreStockBalanceReport):
 	def get_core_filters(filters: StockBalanceFilter | None) -> frappe._dict:
 		"""The report filters Item as one value where core's Stock Balance filters a list of them."""
 		core_filters = frappe._dict(filters)
-		if isinstance(item_code := core_filters.get("item_code"), str):
+		# an empty value is no filter, as before: wrapped, it would look for an item with no code and list nothing
+		if isinstance(item_code := core_filters.get("item_code"), str) and item_code:
 			core_filters["item_code"] = [item_code]
 
 		return core_filters

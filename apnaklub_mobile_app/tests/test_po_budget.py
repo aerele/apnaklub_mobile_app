@@ -5,15 +5,20 @@ from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
+from erpnext.accounts.doctype.payment_request.payment_request import make_payment_request
 from erpnext.accounts.utils import get_fiscal_year
+from erpnext.buying.doctype.purchase_order.purchase_order import make_purchase_invoice
+from erpnext.controllers.accounts_controller import update_child_qty_rate
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.tests import IntegrationTestCase
-from frappe.utils import flt, nowdate
+from frappe.utils import add_days, flt, nowdate
 from frappe.utils.nestedset import get_root_of
 
 from apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order import (
+	auto_close_po,
 	my_update_status,
 	on_update_after_submit,
+	po_budget_amount,
 )
 from apnaklub_mobile_app.apnaklub_mobile_app.doctype.po_budgeting.po_budgeting import (
 	POBudgeting,
@@ -199,6 +204,188 @@ class TestPOBudget(IntegrationTestCase):
 		with patch("apnaklub_mobile_app.apnaklub_mobile_app.doc_events.purchase_order.check_amount"):
 			with self.assertRaisesRegex(frappe.ValidationError, "exceeds the remaining budget"):
 				po.submit()
+
+	def test_close_failure_fails_the_close_and_keeps_the_budget(self):
+		"""A failed release must not leave the PO closed and marked as refunded: a re-open would book it twice."""
+		po = self.make_approved_po(rate=4000)
+		reopen_mark = frappe.db.get_value("Purchase Order", po.name, "custom_reopen")
+
+		with self.budget_save_fails(), self.assertRaisesRegex(frappe.ValidationError, "Please try again"):
+			my_update_status("Closed", po.name)
+
+		self.assertNotEqual(frappe.db.get_value("Purchase Order", po.name, "status"), "Closed")
+		self.assertEqual(frappe.db.get_value("Purchase Order", po.name, "custom_reopen"), reopen_mark)
+		self.assert_budget(remaining=MONTHLY_BUDGET - 4000, utilized=4000, rows=[4000])
+
+	def test_reopen_failure_fails_the_reopen_and_keeps_the_budget(self):
+		po = self.make_approved_po(rate=4000)
+		my_update_status("Closed", po.name)
+
+		with self.budget_save_fails(), self.assertRaisesRegex(frappe.ValidationError, "Please try again"):
+			my_update_status("Submitted", po.name)
+
+		self.assertEqual(frappe.db.get_value("Purchase Order", po.name, "status"), "Closed")
+		self.assert_budget(remaining=MONTHLY_BUDGET, utilized=0, rows=[])
+
+	def test_cancel_failure_fails_the_cancel_and_keeps_the_budget(self):
+		"""A cancelled PO whose money never comes back would shrink the department's budget for good."""
+		po = self.make_approved_po(rate=4000)
+		po.reload()
+
+		with self.budget_save_fails(), self.assertRaisesRegex(frappe.ValidationError, "Please try again"):
+			po.cancel()
+
+		self.assertEqual(frappe.db.get_value("Purchase Order", po.name, "docstatus"), 1)
+		self.assert_budget(remaining=MONTHLY_BUDGET - 4000, utilized=4000, rows=[4000])
+
+	def test_an_unexpected_budget_error_is_logged_and_raised(self):
+		po = self.make_approved_po(rate=4000)
+		po.reload()
+		existing_error_logs = frappe.db.count("Error Log")
+
+		with self.budget_save_fails(RuntimeError("disk full")), self.assertRaises(RuntimeError):
+			po_budget_amount(po)
+
+		self.assertEqual(frappe.db.count("Error Log"), existing_error_logs + 1)
+
+	def test_every_budget_change_reads_the_budget_under_a_row_lock(self):
+		"""Two changes to one department's budget at once must take turns, not overwrite each other."""
+		po = self.make_po(rate=4000).insert()  # saving a draft books nothing, so it reads without a lock
+		with patch("frappe.get_doc", wraps=frappe.get_doc) as get_doc:
+			po.submit()
+			my_update_status("Closed", po.name)
+			my_update_status("Submitted", po.name)
+			po.reload()
+			po.cancel()
+
+		budget_reads = [call for call in get_doc.call_args_list if call.args[:1] == ("PO Budgeting",)]
+		self.assertGreaterEqual(len(budget_reads), 4)  # booking, close, re-open check and re-open, cancel
+		self.assertTrue(all(call.kwargs.get("for_update") for call in budget_reads), budget_reads)
+
+	def test_a_raise_that_fits_in_the_remaining_budget_is_booked(self):
+		po = self.make_approved_po(rate=7000)
+
+		self.update_items(po, rate=8000)
+
+		self.assert_budget(remaining=MONTHLY_BUDGET - 8000, utilized=8000, rows=[8000])
+
+	def test_a_raise_beyond_the_remaining_budget_is_refused(self):
+		po = self.make_approved_po(rate=7000)
+
+		frappe.db.savepoint("before_update_items")
+		with self.assertRaisesRegex(frappe.ValidationError, "exceeds the remaining budget"):
+			self.update_items(po, rate=MONTHLY_BUDGET + 1000)
+		frappe.db.rollback(save_point="before_update_items")
+
+		self.assert_budget(remaining=MONTHLY_BUDGET - 7000, utilized=7000, rows=[7000])
+
+	def test_lowering_the_total_is_allowed_when_the_budget_is_used_up(self):
+		po = self.make_approved_po(rate=9000)
+
+		self.update_items(po, rate=8000)
+
+		self.assert_budget(remaining=MONTHLY_BUDGET - 8000, utilized=8000, rows=[8000])
+
+	def test_a_po_with_a_payment_request_is_booked_on_update_items(self):
+		po = self.make_approved_po(rate=4000)
+		self.make_payment_request(po)
+
+		self.update_items(po, rate=5000)
+
+		self.assertEqual(frappe.db.get_value("Purchase Order", po.name, "status"), "To Pay")
+		self.assert_budget(remaining=MONTHLY_BUDGET - 5000, utilized=5000, rows=[5000])
+
+	def test_a_po_with_a_payment_request_is_booked_again_on_reopen(self):
+		po = self.make_approved_po(rate=4000)
+		self.make_payment_request(po)
+
+		my_update_status("Closed", po.name)
+		self.assert_budget(remaining=MONTHLY_BUDGET, utilized=0, rows=[])
+		my_update_status("Submitted", po.name)
+
+		self.assertEqual(frappe.db.get_value("Purchase Order", po.name, "status"), "To Pay")
+		self.assert_budget(remaining=MONTHLY_BUDGET - 4000, utilized=4000, rows=[4000])
+
+	def test_auto_close_closes_each_due_po_and_logs_one_that_fails(self):
+		set_po_budgeting(False)  # closing past due POs does not depend on the budget
+		failing, billed = self.make_due_billed_po(), self.make_due_billed_po()
+		billed_to_pay = self.make_due_billed_po()
+		self.make_payment_request(billed_to_pay)
+		unbilled_to_pay = self.make_approved_po(rate=1000)
+		self.make_payment_request(unbilled_to_pay)
+		frappe.db.set_value("Purchase Order", unbilled_to_pay.name, "schedule_date", add_days(nowdate(), -1))
+		statuses = {
+			po.name: frappe.db.get_value("Purchase Order", po.name, "status")
+			for po in (billed_to_pay, unbilled_to_pay)
+		}
+		self.assertEqual(set(statuses.values()), {"To Pay"})
+
+		purchase_order_class = type(frappe.get_doc("Purchase Order", failing.name))
+		update_status = purchase_order_class.update_status
+
+		def fail_for_one(doc, status):
+			if doc.name == failing.name:
+				raise frappe.ValidationError("closing this PO fails")
+			return update_status(doc, status)
+
+		with patch.object(purchase_order_class, "update_status", fail_for_one):
+			auto_close_po()
+
+		status = lambda po: frappe.db.get_value("Purchase Order", po.name, "status")  # noqa: E731
+		self.assertEqual(status(failing), "To Receive")
+		self.assertEqual(status(billed), "Closed")
+		self.assertEqual(status(billed_to_pay), "Closed")
+		self.assertEqual(status(unbilled_to_pay), "To Pay")
+		self.assertTrue(
+			frappe.db.exists(
+				"Error Log", {"reference_doctype": "Purchase Order", "reference_name": failing.name}
+			)
+		)
+
+	def update_items(self, po, rate):
+		"""The Update Items button on a submitted PO."""
+		item = po.items[0]
+		update_child_qty_rate(
+			"Purchase Order",
+			json.dumps(
+				[
+					{
+						"docname": item.name,
+						"item_code": item.item_code,
+						"qty": item.qty,
+						"rate": rate,
+						"conversion_factor": item.conversion_factor,
+						"schedule_date": str(item.schedule_date),
+					}
+				]
+			),
+			po.name,
+		)
+
+	@staticmethod
+	def make_payment_request(po):
+		"""A submitted Payment Request: v16 then shows the PO as "To Pay"."""
+		make_payment_request(dt="Purchase Order", dn=po.name, submit_doc=1, return_doc=1, mute_email=1)
+
+	def make_due_billed_po(self):
+		"""Fully billed, nothing received, its schedule date passed: what auto_close_po closes."""
+		po = self.make_approved_po(rate=1000)
+		invoice = make_purchase_invoice(po.name)
+		invoice.bill_no = frappe.generate_hash(length=10)
+		invoice.insert()
+		invoice.submit()
+		frappe.db.set_value("Purchase Order", po.name, "schedule_date", add_days(nowdate(), -1))
+		return po
+
+	@contextmanager
+	def budget_save_fails(self, error=None):
+		"""Fail every PO Budgeting save, then roll back as the failed request would."""
+		frappe.db.savepoint("before_budget_change")
+		try:
+			with patch.object(POBudgeting, "save", side_effect=error or frappe.TimestampMismatchError):
+				yield
+		finally:
+			frappe.db.rollback(save_point="before_budget_change")
 
 	def list_view_action(self, names, status):
 		"""Call what the Purchase Order list view calls, resolved through the hooks as a real request is."""

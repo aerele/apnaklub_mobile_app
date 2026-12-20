@@ -194,6 +194,11 @@ class TestStockBalanceApnaklub(IntegrationTestCase):
 		self.assertEqual({key[0] for key in rows}, {ITEM_B})
 		self.assert_same_amounts(rows, self.run_report(1, item_code=ITEM_B))
 
+	def test_an_empty_item_filter_lists_every_item(self):
+		rows = self.run_report(1, item_code="")
+		self.assertEqual({key[0] for key in rows}, {ITEM_A, ITEM_B})
+		self.assert_same_amounts(rows, self.run_report(1))
+
 
 class TestStockBalanceApnaklubSerialAgeing(IntegrationTestCase):
 	"""Ageing of a serial item follows its serial nos, which v16 keeps on the Serial and Batch Bundle."""
