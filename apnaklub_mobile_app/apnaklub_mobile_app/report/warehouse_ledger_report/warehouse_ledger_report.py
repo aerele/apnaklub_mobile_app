@@ -489,20 +489,26 @@ def get_batch_opening_balance(filters, columns, sl_entries):
 def get_opening_balance(filters, columns, sl_entries):
 	if not (filters.item_code and filters.warehouse and filters.from_date):
 		return
-	from erpnext.stock.stock_ledger import get_previous_sle
+	from erpnext.stock.stock_ledger import get_stock_ledger_entries
 
 	child = get_child_warehouse(filters.warehouse)
 	opening_qty = 0
 	for i in child:
-		last_entry = get_previous_sle(
+		# strictly before the From Date, like core's Stock Ledger report: get_previous_sle takes `<=`, so an entry
+		# posted at 00:00:00 on the From Date was counted in the opening and again as a row of the period
+		previous_entries = get_stock_ledger_entries(
 			{
 				"item_code": filters.item_code,
 				# "warehouse_condition": get_warehouse_condition(filters.warehouse),
 				"warehouse": i,
 				"posting_date": filters.from_date,
 				"posting_time": "00:00:00",
-			}
+			},
+			"<",
+			"desc",
+			"limit 1",
 		)
+		last_entry = previous_entries[0] if previous_entries else {}
 		opening_qty += (
 			last_entry.get("qty_after_transaction") if last_entry.get("qty_after_transaction") else 0
 		)

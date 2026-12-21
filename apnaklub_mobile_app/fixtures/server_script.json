@@ -11,7 +11,7 @@
   "module": null,
   "name": "Sales Order Tax Table",
   "reference_doctype": "Sales Order",
-  "script": "doc.set('taxes_and_charges', None)\ndoc.set_missing_lead_customer_details()\nif doc.get('taxes_and_charges') and not doc.get('taxes'):\n    tax_master = frappe.get_doc(\"Sales Taxes and Charges Template\", doc.taxes_and_charges)\n    for tax in tax_master.get(\"taxes\"):\n        tax = tax.as_dict()\n        tax_dict = {\n            'category': tax.category,\n            'account_head': tax.account_head,\n            'charge_type': tax.charge_type,\n            'description': tax.description,\n            'rate': tax.rate,\n            'cost_center': tax.cost_center\n         }\n        doc.append('taxes', tax_dict)\n       \n    doc.calculate_taxes_and_totals()",
+  "script": "doc.set('taxes_and_charges', None)\ndoc.set_missing_lead_customer_details()\nif doc.get('taxes_and_charges') and not doc.get('taxes'):\n    tax_master = frappe.get_doc(\"Sales Taxes and Charges Template\", doc.taxes_and_charges)\n    for tax in tax_master.get(\"taxes\"):\n        tax = tax.as_dict()\n        tax_dict = {\n            'category': tax.category,\n            'account_head': tax.account_head,\n            'charge_type': tax.charge_type,\n            'description': tax.description,\n            'rate': tax.rate,\n            'cost_center': tax.cost_center\n         }\n        doc.append('taxes', tax_dict)\n       \ndoc.calculate_taxes_and_totals()",
   "script_type": "DocType Event"
  },
  {

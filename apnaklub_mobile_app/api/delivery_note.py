@@ -381,6 +381,15 @@ def make_inter_company_purchase_receipt(source_name, target_doc=None, dn_item=No
 	return make_inter_company_transaction("Delivery Note", source_name, target_doc, dn_item, warehouse, qty)
 
 
+def validate_inter_company_currency(doc, company):
+	"""ERPNext v16 dropped this check from validate_inter_company_transaction. This mapper copies the source
+	exchange rate to the target, so a document in another currency must still be refused, as in v14."""
+	if frappe.get_cached_value("Company", company, "default_currency") != doc.currency:
+		frappe.throw(
+			_("Company currencies of both the companies should match for Inter Company Transactions.")
+		)
+
+
 def make_inter_company_transaction(
 	doctype, source_name, target_doc=None, dn_item=None, warehouse=None, qty=0
 ):
@@ -405,6 +414,7 @@ def make_inter_company_transaction(
 
 	validate_inter_company_transaction(source_doc, doctype)
 	details = get_inter_company_details(source_doc, doctype)
+	validate_inter_company_currency(source_doc, details.get("company"))
 
 	def set_missing_values(source, target):
 		target.run_method("set_missing_values")

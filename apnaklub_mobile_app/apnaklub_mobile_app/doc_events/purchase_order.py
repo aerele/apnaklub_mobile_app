@@ -23,6 +23,11 @@ def ensure_document(doc):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 
 
+# a submitted PO whose budget is booked: v16 shows "To Pay" in place of "To Receive and Bill" once a Payment Request is
+# made for it, and the budget rules for the two are the same
+BOOKED_PO_STATUSES = ("To Receive and Bill", "To Pay")
+
+
 def po_budgeting_enabled():
 	"""Check if PO Budgeting is enabled in Accounts Settings."""
 	return frappe.db.get_single_value("Accounts Settings", "custom_po_budgeting") == 1
@@ -60,7 +65,7 @@ def my_update_status(status, name):
 		budgeting_name = get_po_budgeting_name(po)
 		if not budgeting_name:
 			return
-		doc = frappe.get_doc("PO Budgeting", budgeting_name)
+		doc = frappe.get_doc("PO Budgeting", budgeting_name, for_update=True)
 		# doc2 = frappe.get_doc("Purchase Order Budgeting", "Purchase Order Budgeting")
 		d = get_budget_row(doc, po.transaction_date)
 		if d:
@@ -115,12 +120,12 @@ def on_update_after_submit(self, method):
 			frappe.throw(_("Please enable PO Budgeting in Accounts Settings"))
 	if not po_budgeting_enabled():
 		return
-	if self.status == "To Receive and Bill" and self.workflow_state == "Approved":
+	if self.status in BOOKED_PO_STATUSES and self.workflow_state == "Approved":
 		if self.custom_po_budgeting_enable == 0:
 			po_budget_amount(self)
 			self.reload()
 	calculate_total(self)
-	if self.status == "To Receive and Bill" and self.workflow_state == "Approved":
+	if self.status in BOOKED_PO_STATUSES and self.workflow_state == "Approved":
 		if self.custom_po_budgeting_enable == 0:
 			po_budget_amount(self)
 			self.reload()
@@ -134,7 +139,7 @@ def po_budget_amount(self):
 		budgeting_name = get_po_budgeting_name(self)
 		if not budgeting_name:
 			return
-		doc = frappe.get_doc("PO Budgeting", budgeting_name)
+		doc = frappe.get_doc("PO Budgeting", budgeting_name, for_update=True)
 		# doc2 = frappe.get_doc("Purchase Order Budgeting", "Purchase Order Budgeting")
 
 		bill_amount = flt(self.grand_total) * (self.per_billed / 100 if self.per_billed != 0.0 else 1.0)
@@ -174,8 +179,8 @@ def po_budget_amount(self):
 	# 			d2.utilized_amount -= adjustment
 	# doc2.reload()
 	# doc2.save(ignore_permissions=True)
-	except Exception:
-		log_budget_error(self, "Budget update")
+	except Exception as error:
+		raise_budget_error(self, "Budget update", error)
 
 
 def calculate_total(self):
@@ -193,12 +198,33 @@ def calculate_total(self):
 
 
 def auto_close_po():
+	"""Close the fully billed POs not yet fully received, once their schedule date has passed.
+
+	"To Pay" is also such a PO when a Payment Request was made for it. Each PO is closed on its own, so one that
+	fails is logged and the others are still closed: the scheduler rolls back the whole run on an error.
+	"""
 	purchase_orders = frappe.get_list(
-		"Purchase Order", filters={"docstatus": 1, "status": "To Receive", "schedule_date": ("<", today())}
+		"Purchase Order",
+		filters={
+			"docstatus": 1,
+			"status": ("in", ("To Receive", "To Pay")),
+			"per_billed": (">=", 100),
+			"per_received": ("<", 100),
+			"schedule_date": ("<", today()),
+		},
 	)
 	for po in purchase_orders:
-		purchase_order = frappe.get_doc("Purchase Order", po.name)
-		purchase_order.update_status("Closed")
+		frappe.db.savepoint("auto_close_po")
+		try:
+			purchase_order = frappe.get_doc("Purchase Order", po.name)
+			purchase_order.update_status("Closed")
+		except Exception:
+			frappe.db.rollback(save_point="auto_close_po")
+			frappe.log_error(
+				title=_("Auto close of Purchase Order {0} failed").format(po.name),
+				reference_doctype="Purchase Order",
+				reference_name=po.name,
+			)
 
 
 # nosemgrep: frappe-semgrep-rules.rules.security.missing-argument-type-hint
@@ -251,22 +277,9 @@ def on_update(self, method):
 			# doc2.reload()
 			# doc2.save(ignore_permissions=True)
 
-	except frappe.TimestampMismatchError:
-		# Fail closed: a submitted PO that holds no budget would later release money it never booked. Raising rolls
-		# the whole submit back, so the user can simply submit again.
-		frappe.throw(
-			_(
-				"The budget for department {0} was updated by another request while this Purchase Order was being booked. Please try again."
-			).format(self.custom_department),
-			exc=frappe.TimestampMismatchError,
-		)
-	except frappe.ValidationError:
-		# an expected refusal such as the over-budget message: show it as it is
-		raise
-	except Exception:
-		# Same reason: never leave a submitted PO unbooked. The traceback is logged and the submit rolls back.
-		log_budget_error(self, "Budget booking")
-		raise
+	except Exception as error:
+		# a submitted PO that holds no budget would later release money it never booked
+		raise_budget_error(self, "Budget booking", error)
 
 
 @frappe.whitelist()
@@ -280,26 +293,27 @@ def update_items(self):
 	)
 	if not po_budgeting:
 		frappe.throw(_("Please create a PO Budgeting with fiscal year for this department."))
-	doc = frappe.get_doc("PO Budgeting", po_budgeting[0]["name"])
+	doc = frappe.get_doc("PO Budgeting", po_budgeting[0]["name"], for_update=True)
 	# doc2 = frappe.get_doc("Purchase Order Budgeting", "Purchase Order Budgeting")
 	d = get_budget_row(doc, self.transaction_date)
 	if d:
-		if flt(d.remaining_budget) < flt(self.grand_total):
+		previous_amount = [
+			row.utilized_amount for row in doc.budget_utilized if row.po_reference_number == self.name
+		]
+
+		if len(previous_amount):
+			previous_amount = previous_amount[0]
+		else:
+			previous_amount = 0
+		updated_amount = self.grand_total
+		# the remaining budget already excludes this PO's booking, so only a raise has to fit in it
+		if flt(d.remaining_budget) < flt(updated_amount) - flt(previous_amount):
 			frappe.throw(
 				_(
 					"PO amount exceeds the remaining budget for the selected period. Please contact the Accounts Team."
 				)
 			)
 		else:
-			previous_amount = [
-				row.utilized_amount for row in doc.budget_utilized if row.po_reference_number == self.name
-			]
-
-			if len(previous_amount):
-				previous_amount = previous_amount[0]
-			else:
-				previous_amount = 0
-			updated_amount = self.grand_total
 			if updated_amount != previous_amount:
 				if updated_amount < previous_amount:
 					adjustment = previous_amount - updated_amount
@@ -344,7 +358,7 @@ def on_close(self):
 		budgeting_name = get_po_budgeting_name(self)
 		if not budgeting_name:
 			return
-		doc = frappe.get_doc("PO Budgeting", budgeting_name)
+		doc = frappe.get_doc("PO Budgeting", budgeting_name, for_update=True)
 		# doc2 = frappe.get_doc("Purchase Order Budgeting", "Purchase Order Budgeting")
 
 		bill_amount = flt(self.grand_total) * (self.per_billed / 100 if self.per_billed != 0.0 else 1.0)
@@ -380,8 +394,8 @@ def on_close(self):
 			# 			d2.utilized_amount -= adjustment
 			# doc2.reload()
 			# doc2.save(ignore_permissions=True)
-	except Exception:
-		log_budget_error(self, "Close")
+	except Exception as error:
+		raise_budget_error(self, "Close", error)
 
 
 @frappe.whitelist()
@@ -393,9 +407,9 @@ def reopen_po(self):
 		budgeting_name = get_po_budgeting_name(self)
 		if not budgeting_name:
 			return
-		doc = frappe.get_doc("PO Budgeting", budgeting_name)
+		doc = frappe.get_doc("PO Budgeting", budgeting_name, for_update=True)
 		bill_amount = flt(self.grand_total) * (self.per_billed / 100 if self.per_billed != 0.0 else 1.0)
-		if self.status == "To Receive and Bill" and self.custom_reopen == "1":
+		if self.status in BOOKED_PO_STATUSES and self.custom_reopen == "1":
 			frappe.db.set_value("Purchase Order", self.name, "custom_reopen", 2)
 			d = get_budget_row(doc, self.transaction_date)
 			if d:
@@ -425,8 +439,8 @@ def reopen_po(self):
 			# 			d2.utilized_amount += adjustment
 			# doc2.reload()
 			# doc2.save(ignore_permissions=True)
-	except Exception:
-		log_budget_error(self, "Re-open")
+	except Exception as error:
+		raise_budget_error(self, "Re-open", error)
 
 
 def on_cancel(self, method):
@@ -438,7 +452,7 @@ def on_cancel(self, method):
 		budgeting_name = get_po_budgeting_name(self)
 		if not budgeting_name:
 			return
-		doc = frappe.get_doc("PO Budgeting", budgeting_name)
+		doc = frappe.get_doc("PO Budgeting", budgeting_name, for_update=True)
 		# doc2 = frappe.get_doc("Purchase Order Budgeting", "Purchase Order Budgeting")
 		if self.status == "Cancelled":
 			d = get_budget_row(doc, self.transaction_date)
@@ -459,8 +473,8 @@ def on_cancel(self, method):
 			# doc2.reload()
 			# doc2.save(ignore_permissions=True)
 
-	except Exception:
-		log_budget_error(self, "Cancel")
+	except Exception as error:
+		raise_budget_error(self, "Cancel", error)
 
 
 def first_budget_approval(self, method):
@@ -676,6 +690,26 @@ def throw_over_budget():
 	frappe.throw(
 		_("PO amount exceeds the remaining budget for the selected period. Please contact the Accounts Team.")
 	)
+
+
+def raise_budget_error(po, action, error):
+	"""Fail closed when a change to the PO's budget fails, so the PO action is rolled back with it.
+
+	Logging and carrying on would finish the action with the budget unchanged: a cancelled PO whose money
+	never comes back, or a close that marks the PO as refunded without refunding it, so a later re-open
+	books it twice. Call it from an except block: it raises the error again.
+	"""
+	if isinstance(error, frappe.TimestampMismatchError):
+		frappe.throw(
+			_(
+				"The budget for department {0} was updated by another request at the same time. Please try again."
+			).format(po.custom_department),
+			exc=frappe.TimestampMismatchError,
+		)
+	if not isinstance(error, frappe.ValidationError):
+		# an unexpected error: keep the traceback. An expected refusal such as the over-budget message is shown as is.
+		log_budget_error(po, action)
+	raise error
 
 
 def log_budget_error(po, action):
