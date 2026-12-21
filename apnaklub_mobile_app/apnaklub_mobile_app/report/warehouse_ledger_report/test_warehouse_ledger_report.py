@@ -12,12 +12,15 @@ from apnaklub_mobile_app.apnaklub_mobile_app.report.warehouse_ledger_report.ware
 	execute,
 )
 from apnaklub_mobile_app.tests.fiscal_year_utils import ensure_fiscal_year, forget_fiscal_years
+from apnaklub_mobile_app.tests.test_bin_recalculate import make_user
 
 COMPANY = "Apnaklub Test"
 STORES, FINISHED = "Stores - AT", "Finished Goods - AT"
 ITEM = "_WLR Batch Item"
 PLAIN_ITEM = "_WLR Plain Item"
 BATCH_A, BATCH_B = "_WLR-A", "_WLR-B"
+STORES_ONLY_USER = "zz-wlr-stores-only@example.com"
+TWO_WAREHOUSES_USER = "zz-wlr-two-warehouses@example.com"
 
 RECEIPT_DATE = add_days(nowdate(), -10)
 TRANSFER_DATE = add_days(nowdate(), -6)
@@ -88,6 +91,55 @@ class TestWarehouseLedgerReportBatch(IntegrationTestCase):
 		opening = [row for row in data if row.get("item_code") == "'Opening'"]
 		rows = [row for row in data if row.get("item_code") != "'Opening'"]
 		return (opening[0] if opening else None), rows
+
+	def test_an_unknown_warehouse_stops_with_a_clear_message(self):
+		with self.assertRaisesRegex(frappe.DoesNotExistError, "_WLR No Such Warehouse.*not found"):
+			self.report(warehouse="_WLR No Such Warehouse")
+
+	def test_a_user_restricted_to_a_warehouse_sees_only_it_as_in_core_stock_ledger(self):
+		parent = frappe.db.get_value("Warehouse", STORES, "parent_warehouse")
+		stores_opening, _rows = self.report()
+		all_opening, all_rows = self.report(warehouse=parent)
+		self.assertIn(FINISHED, {row.warehouse for row in all_rows})
+		make_user(STORES_ONLY_USER, "Stock User", warehouse=STORES)
+
+		frappe.set_user(STORES_ONLY_USER)
+		try:
+			opening, rows = self.report(warehouse=parent)
+			finished_opening, finished_rows = self.report(warehouse=FINISHED)
+		finally:
+			frappe.set_user("Administrator")
+
+		self.assertEqual({row.warehouse for row in rows}, {STORES})
+		# the opening is that of the permitted warehouse alone, not of every warehouse under the parent
+		self.assertEqual(opening["warehouse_qty"], stores_opening["warehouse_qty"])
+		self.assertNotEqual(opening["warehouse_qty"], all_opening["warehouse_qty"])
+		self.assertIsNone(finished_opening)
+		self.assertEqual(finished_rows, [])
+
+	def test_the_opening_adds_up_every_permitted_warehouse(self):
+		parent = frappe.db.get_value("Warehouse", STORES, "parent_warehouse")
+		all_opening, all_rows = self.report(warehouse=parent)
+		make_user(TWO_WAREHOUSES_USER, "Stock User", warehouse=STORES)
+		frappe.get_doc(
+			doctype="User Permission",
+			user=TWO_WAREHOUSES_USER,
+			allow="Warehouse",
+			for_value=FINISHED,
+			apply_to_all_doctypes=1,
+		).insert()
+		frappe.clear_cache(user=TWO_WAREHOUSES_USER)
+
+		frappe.set_user(TWO_WAREHOUSES_USER)
+		try:
+			opening, rows = self.report(warehouse=parent)
+		finally:
+			frappe.set_user("Administrator")
+
+		# this item is only in the two permitted warehouses, so they give the whole parent's ledger
+		self.assertEqual(opening["warehouse_qty"], all_opening["warehouse_qty"])
+		self.assertEqual({row.warehouse for row in rows}, {STORES, FINISHED})
+		self.assertEqual(len(rows), len(all_rows))
 
 	def test_the_ledger_keeps_the_batch_only_on_the_bundle(self):
 		# the reason the report reads the bundle: on v16 the entry's own batch_no is empty

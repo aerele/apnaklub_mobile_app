@@ -362,10 +362,11 @@ class TestPOBudget(IntegrationTestCase):
 			po.name,
 		)
 
-	@staticmethod
-	def make_payment_request(po):
+	def make_payment_request(self, po):
 		"""A submitted Payment Request: v16 then shows the PO as "To Pay"."""
 		make_payment_request(dt="Purchase Order", dn=po.name, submit_doc=1, return_doc=1, mute_email=1)
+		# the tests below rely on this status, so fail here if a newer ERPNext reaches it differently
+		self.assertEqual(frappe.db.get_value("Purchase Order", po.name, "status"), "To Pay")
 
 	def make_due_billed_po(self):
 		"""Fully billed, nothing received, its schedule date passed: what auto_close_po closes."""

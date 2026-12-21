@@ -3,14 +3,15 @@
 
 """Tests for recalculate_bin, which the bulk Bin recalculation uses.
 
-Runs on the existing Bins of the test site; changes are rolled back. make_user and queued_repost are shared
-with the bulk recalculation tests.
+Each test builds its own Bin with stock, an open Purchase Order and an open Sales Order, so it runs on any site;
+changes are rolled back. make_user and queued_repost are shared with the bulk recalculation tests.
 """
 
-from unittest import SkipTest, mock
+from unittest import mock
 
 import frappe
 from erpnext.stock.doctype.bin.bin import Bin
+from erpnext.stock.doctype.stock_entry.stock_entry_utils import make_stock_entry
 from erpnext.stock.stock_balance import (
 	get_balance_qty_from_sle,
 	get_indented_qty,
@@ -19,28 +20,32 @@ from erpnext.stock.stock_balance import (
 	get_reserved_qty,
 )
 from frappe.tests import IntegrationTestCase
-from frappe.utils import flt, nowdate
+from frappe.utils import add_days, flt, nowdate
 
 from apnaklub_mobile_app.apnaklub_mobile_app.customizations.bin import bin as bin_module
 from apnaklub_mobile_app.apnaklub_mobile_app.customizations.bin.bin import recalculate_bin
+from apnaklub_mobile_app.tests.test_po_budget import disable_po_workflows, set_po_budgeting
+from apnaklub_mobile_app.tests.test_sales_order_reservation_status import (
+	SUPPLIER,
+	make_and_submit,
+	make_customer,
+	make_item,
+	make_supplier,
+)
+
+COMPANY = "Apnaklub Test"
+WAREHOUSE = "Stores - AT"
+ITEM = "ZZ-BIN-RECALC-ITEM"
+CUSTOMER = "ZZ Bin Recalc Customer"
+RATE = 100
+STOCK_QTY, ORDERED_QTY, RESERVED_QTY = 20, 1, 2
 
 
 class TestRecalculateBin(IntegrationTestCase):
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
-		cls.bin = frappe.db.get_value(
-			"Bin",
-			{
-				"actual_qty": (">", 0),
-				"ordered_qty": (">", 0),
-				"reserved_qty": (">", 0),
-				"stock_value": (">", 0),
-			},
-		)
-		if not cls.bin:
-			raise SkipTest("test site has no Bin with actual, ordered and reserved qty")
-		cls.item_code, cls.warehouse = frappe.db.get_value("Bin", cls.bin, ["item_code", "warehouse"])
+	def setUp(self):
+		# built per test, because tearDown rolls everything back
+		self.item_code, self.warehouse = ITEM, WAREHOUSE
+		self.bin = make_bin_with_open_orders()
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -90,17 +95,11 @@ class TestRecalculateBin(IntegrationTestCase):
 
 	def test_wrong_projected_qty_alone_is_fixed(self):
 		"""ERPNext's update_bin_qty skips projected qty when nothing else changed; recalculate_bin must not."""
-		# the Bin methods recompute projected qty themselves, so patch them out: only the final
-		# set_projected_qty() of recalculate_bin can fix it here
 		recalculate_bin(self.bin)
 		correct = flt(self.stored("projected_qty").projected_qty)
 		frappe.db.set_value("Bin", self.bin, "projected_qty", correct + 1000)
 
-		with (
-			mock.patch.object(Bin, "update_reserved_qty_for_production"),
-			mock.patch.object(Bin, "update_reserved_qty_for_sub_contracting"),
-		):
-			result = recalculate_bin(self.bin)
+		result = recalculate_bin(self.bin)
 
 		self.assertEqual(flt(self.stored("projected_qty").projected_qty), correct)
 		self.assertEqual(result["before"]["projected_qty"], correct + 1000)
@@ -132,18 +131,28 @@ class TestRecalculateBin(IntegrationTestCase):
 	def test_unknown_bin_returns_none(self):
 		self.assertIsNone(recalculate_bin("zz-no-such-bin"))
 
-	def test_sub_contract_reservations_of_both_sources_are_added(self):
+	def test_quantities_are_those_of_core_recalculate_values(self):
+		after = recalculate_bin(self.bin)["after"]
+		frappe.db.set_value("Bin", self.bin, {field: after[field] + 77 for field in bin_module.QTY_FIELDS})
+
+		frappe.get_doc("Bin", self.bin).recalculate_values()  # ERPNext's own "Recalculate Values"
+
+		saved = self.stored(*bin_module.QTY_FIELDS)
+		self.assertEqual({field: flt(saved[field]) for field in bin_module.QTY_FIELDS}, after)
+
+	def test_only_subcontracting_order_reservations_are_counted_like_core(self):
+		"""Core counts Subcontracting Orders only, not the Purchase Orders of the old subcontracting flow."""
 		reserved_by = {"Subcontracting Order": 2, "Purchase Order": 5}
 
-		def reservation(bin_doc, subcontract_doctype="Subcontracting Order"):
-			bin_doc.db_set("reserved_qty_for_sub_contract", reserved_by[subcontract_doctype])
+		def reservation(bin_doc, subcontract_doctype="Subcontracting Order", update_qty=True):
+			bin_doc.reserved_qty_for_sub_contract = reserved_by[subcontract_doctype]
 
 		with mock.patch.object(Bin, "update_reserved_qty_for_sub_contracting", reservation):
 			result = recalculate_bin(self.bin)
 
-		self.assertEqual(result["after"]["reserved_qty_for_sub_contract"], 7)
+		self.assertEqual(result["after"]["reserved_qty_for_sub_contract"], 2)
 		saved = self.stored(*bin_module.QTY_FIELDS)
-		self.assertEqual(saved.reserved_qty_for_sub_contract, 7)
+		self.assertEqual(saved.reserved_qty_for_sub_contract, 2)
 		self.assertEqual(
 			saved.projected_qty,
 			(
@@ -153,10 +162,56 @@ class TestRecalculateBin(IntegrationTestCase):
 				+ saved.planned_qty
 				- saved.reserved_qty
 				- saved.reserved_qty_for_production
-				- 7
+				- 2
 				- saved.reserved_qty_for_production_plan
 			),
 		)
+
+
+def make_bin_with_open_orders():
+	"""Receive stock and submit a Purchase Order and a Sales Order of one item in one warehouse; return its Bin."""
+	make_item(ITEM)
+	make_stock_entry(item_code=ITEM, target=WAREHOUSE, qty=STOCK_QTY, basic_rate=RATE, company=COMPANY)
+
+	make_supplier()
+	disable_po_workflows()
+	set_po_budgeting(False)  # the budget hooks need a department, which this order does not test
+	make_and_submit(
+		frappe.get_doc(
+			{
+				"doctype": "Purchase Order",
+				"company": COMPANY,
+				"supplier": SUPPLIER,
+				"transaction_date": nowdate(),
+				"schedule_date": nowdate(),
+				"items": [
+					{
+						"item_code": ITEM,
+						"qty": ORDERED_QTY,
+						"rate": RATE,
+						"warehouse": WAREHOUSE,
+						"schedule_date": nowdate(),
+					}
+				],
+			}
+		)
+	)
+
+	make_customer(CUSTOMER)
+	make_and_submit(
+		frappe.get_doc(
+			{
+				"doctype": "Sales Order",
+				"company": COMPANY,
+				"customer": CUSTOMER,
+				"transaction_date": nowdate(),
+				"delivery_date": add_days(nowdate(), 5),
+				"order_id": f"ZZ-BIN-{frappe.generate_hash(length=8)}",
+				"items": [{"item_code": ITEM, "qty": RESERVED_QTY, "rate": RATE, "warehouse": WAREHOUSE}],
+			}
+		)
+	)
+	return frappe.db.get_value("Bin", {"item_code": ITEM, "warehouse": WAREHOUSE})
 
 
 def make_user(email, role, warehouse=None):

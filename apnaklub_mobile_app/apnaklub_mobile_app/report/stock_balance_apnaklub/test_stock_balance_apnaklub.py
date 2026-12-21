@@ -194,6 +194,12 @@ class TestStockBalanceApnaklub(IntegrationTestCase):
 		self.assertEqual({key[0] for key in rows}, {ITEM_B})
 		self.assert_same_amounts(rows, self.run_report(1, item_code=ITEM_B))
 
+	def test_several_items_can_be_chosen_as_in_core(self):
+		self.assertEqual({key[0] for key in self.run_report(1, item_code=[ITEM_A])}, {ITEM_A})
+		rows = self.run_report(1, item_code=[ITEM_A, ITEM_B])
+		self.assertEqual({key[0] for key in rows}, {ITEM_A, ITEM_B})
+		self.assert_same_amounts(rows, self.run_report(1))
+
 	def test_an_empty_item_filter_lists_every_item(self):
 		rows = self.run_report(1, item_code="")
 		self.assertEqual({key[0] for key in rows}, {ITEM_A, ITEM_B})
@@ -560,6 +566,11 @@ class TestStockBalanceApnaklubColumns(IntegrationTestCase):
 			frappe._dict(company=COMPANY, from_date=FROM_DATE, to_date=TO_DATE, item_code="A")
 		)
 		self.assertEqual(report.filters.item_code, ["A"])
+		# the Items filter of the report sends a list, which goes to core as it is
+		report = StockBalanceReport(
+			frappe._dict(company=COMPANY, from_date=FROM_DATE, to_date=TO_DATE, item_code=["A", "B"])
+		)
+		self.assertEqual(report.filters.item_code, ["A", "B"])
 
 
 # sha256 of the source of each core method in ERPNext 16.63

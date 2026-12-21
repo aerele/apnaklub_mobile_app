@@ -3,31 +3,16 @@
 
 """Recalculate Bin quantities from the stock ledger and open documents.
 
-Shared by the bulk recalculation in bulk.py. Only the quantity fields are written; ERPNext's own getters and
-Bin methods do the calculation. A single Bin is recalculated with ERPNext's own "Recalculate Values" button.
+Shared by the bulk recalculation in bulk.py. Only the quantity fields are written; the quantities are calculated
+as ERPNext's own "Recalculate Values" button of a Bin does, which recalculates a single Bin.
 """
 
 import frappe
-from erpnext.stock.stock_balance import (
-	get_balance_qty_from_sle,
-	get_indented_qty,
-	get_ordered_qty,
-	get_planned_qty,
-	get_reserved_qty,
-)
+from erpnext.stock.doctype.bin.bin import PROJECTED_QTY_ADDITIONS, PROJECTED_QTY_DEDUCTIONS
+from erpnext.stock.stock_balance import get_balance_qty_from_sle
 from frappe.utils import flt
 
-QTY_FIELDS = (
-	"actual_qty",
-	"ordered_qty",
-	"indented_qty",
-	"planned_qty",
-	"reserved_qty",
-	"reserved_qty_for_production",
-	"reserved_qty_for_sub_contract",
-	"reserved_qty_for_production_plan",
-	"projected_qty",
-)
+QTY_FIELDS = (*PROJECTED_QTY_ADDITIONS, *PROJECTED_QTY_DEDUCTIONS, "projected_qty")
 
 
 def recalculate_bin(bin_name):
@@ -41,14 +26,9 @@ def recalculate_bin(bin_name):
 	bin_doc = frappe.get_doc("Bin", bin_name)
 	before = get_quantities(bin_doc)
 
-	item_code, warehouse = bin_doc.item_code, bin_doc.warehouse
-	bin_doc.actual_qty = get_balance_qty_from_sle(item_code, warehouse)
-	bin_doc.reserved_qty = get_reserved_qty(item_code, warehouse)
-	bin_doc.ordered_qty = get_ordered_qty(item_code, warehouse)
-	bin_doc.indented_qty = get_indented_qty(item_code, warehouse)
-	bin_doc.planned_qty = get_planned_qty(item_code, warehouse)
-	bin_doc.update_reserved_qty_for_production()  # includes the production plan qty
-	bin_doc.reserved_qty_for_sub_contract = get_reserved_qty_for_sub_contract(bin_doc)
+	# the stock qty only: core's set_stock_values_from_ledger would also set the valuation fields
+	bin_doc.actual_qty = get_balance_qty_from_sle(bin_doc.item_code, bin_doc.warehouse)
+	bin_doc.set_pending_and_reserved_qty()  # as core's Recalculate Values, without writing
 	bin_doc.set_projected_qty()  # always: ERPNext's update_bin_qty skips it when nothing else changed
 
 	after = get_quantities(bin_doc)
@@ -61,13 +41,3 @@ def recalculate_bin(bin_name):
 def get_quantities(bin_doc):
 	"""Current values of the quantity fields of a Bin."""
 	return {field: flt(bin_doc.get(field)) for field in QTY_FIELDS}
-
-
-def get_reserved_qty_for_sub_contract(bin_doc):
-	"""Raw material reserved by Subcontracting Orders plus Purchase Orders (old flow)."""
-	total = 0.0
-	# ERPNext's method handles one doctype per call and overwrites the field, so add them up
-	for subcontract_doctype in ("Subcontracting Order", "Purchase Order"):
-		bin_doc.update_reserved_qty_for_sub_contracting(subcontract_doctype=subcontract_doctype)
-		total += flt(bin_doc.reserved_qty_for_sub_contract)
-	return total
