@@ -9,9 +9,10 @@ The job commits, so each test removes its Error Logs afterwards.
 
 import threading
 import time
-from unittest import SkipTest, mock
+from unittest import mock
 
 import frappe
+from erpnext.stock.utils import get_or_make_bin
 from frappe.tests import IntegrationTestCase
 from frappe.utils.background_jobs import create_job_id, get_jobs, get_redis_conn
 from frappe.utils.background_jobs import enqueue as real_enqueue
@@ -27,11 +28,19 @@ from apnaklub_mobile_app.apnaklub_mobile_app.customizations.bin.bulk import (
 	start_bin_recalculation,
 )
 from apnaklub_mobile_app.tests.test_bin_recalculate import make_user, queued_repost
+from apnaklub_mobile_app.tests.test_sales_order_reservation_status import make_item
 
 STOCK_USER = "zz-bin-bulk-stock-user@example.com"
 MANAGER_USER = "zz-bin-bulk-manager@example.com"
 NO_BIN_SORTS_AFTER = "z" * 12  # Bin names are 10 characters; this sorts after all of them
 TITLE_PREFIX = "Bin Recalculation"
+WAREHOUSE = "Stores - AT"
+
+
+def make_bin(item_code):
+	"""A Bin of a new stock item in the test warehouse."""
+	make_item(item_code)
+	return get_or_make_bin(item_code, WAREHOUSE)
 
 
 class FakeClock:
@@ -89,12 +98,13 @@ class TestEligibleBins(IntegrationTestCase):
 		frappe.db.rollback()
 
 	def test_only_bins_with_reserved_qty_in_name_order_after_the_given_name(self):
+		# its own Bins, so it runs on any site: three with reserved qty and one without
+		own = [make_bin(f"ZZ-BIN-ELIGIBLE-{number}") for number in range(1, 5)]
+		for name in own[:3]:
+			frappe.db.set_value("Bin", name, "reserved_qty", 5)
+		unreserved = own[3]
+		frappe.db.set_value("Bin", unreserved, "reserved_qty", 0)
 		reserved = frappe.db.sql_list("select name from tabBin where reserved_qty > 0 order by name")
-		if len(reserved) < 3:
-			raise SkipTest("test site needs three Bins with reserved qty")
-		unreserved = frappe.db.get_value("Bin", {"reserved_qty": 0})
-		if not unreserved:
-			raise SkipTest("test site needs a Bin without reserved qty")
 		frappe.db.set_value("Bin", reserved[0], "reserved_qty", 0)
 		frappe.db.set_value("Bin", unreserved, "reserved_qty", 5)
 		expected = frappe.db.sql_list("select name from tabBin where reserved_qty > 0 order by name")

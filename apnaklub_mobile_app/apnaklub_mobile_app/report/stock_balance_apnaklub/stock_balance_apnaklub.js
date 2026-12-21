@@ -37,14 +37,40 @@ frappe.query_reports["Stock Balance ApnaKlub"] = {
 		},
 		{
 			fieldname: "item_code",
-			label: __("Item"),
-			fieldtype: "Link",
+			label: __("Items"),
+			fieldtype: "MultiSelectList",
 			width: "80",
 			options: "Item",
-			get_query: function () {
-				return {
-					query: "erpnext.controllers.queries.item_query",
+			// as core Stock Balance: stock items, of the chosen Item Group when one is set
+			get_data: async function (txt) {
+				let item_group = frappe.query_report.get_filter_value("item_group");
+
+				let filters = {
+					...(item_group && { item_group }),
+					is_stock_item: 1,
 				};
+
+				let { message: data } = await frappe.call({
+					method: "erpnext.controllers.queries.item_query",
+					args: {
+						doctype: "Item",
+						txt: txt,
+						searchfield: "name",
+						start: 0,
+						page_len: 10,
+						filters: filters,
+						as_dict: 1,
+					},
+				});
+
+				data = data.map(({ name, ...rest }) => {
+					return {
+						value: name,
+						description: Object.values(rest),
+					};
+				});
+
+				return data || [];
 			},
 		},
 		{

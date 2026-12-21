@@ -210,9 +210,9 @@ extend_doctype_class = {
 	"Pick List": "apnaklub_mobile_app.apnaklub_mobile_app.customizations.status_updater.status_updater.ApnaklubStatusUpdater",
 }
 
-override_doctype_class = {
-	# "ToDo": "custom_app.overrides.CustomToDo"
-}
+# override_doctype_class = {
+# 	"ToDo": "custom_app.overrides.CustomToDo"
+# }
 
 # Document Events
 # ---------------

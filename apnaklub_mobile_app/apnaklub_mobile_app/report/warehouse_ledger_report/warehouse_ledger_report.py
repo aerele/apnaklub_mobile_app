@@ -8,6 +8,7 @@ from erpnext.stock.doctype.serial_no.serial_no import get_serial_nos
 from erpnext.stock.doctype.stock_reconciliation.stock_reconciliation import get_stock_balance_for
 from erpnext.stock.doctype.warehouse.warehouse import apply_warehouse_filter
 from erpnext.stock.report.stock_ledger.stock_ledger import (
+	apply_permitted_warehouses,
 	get_opening_balance_from_batch,
 	get_serial_and_batch_bundles,
 	get_serial_batch_bundle_details,
@@ -23,8 +24,12 @@ from frappe.utils import cint, flt
 
 def execute(filters=None):
 	is_reposting_item_valuation_in_progress()
+	validate_warehouse(filters)
 	include_uom = filters.get("include_uom")
 	columns = get_columns(filters)
+	# as core Stock Ledger: a user restricted to some warehouses sees only those, as a list of warehouses
+	if not apply_permitted_warehouses(filters):
+		return columns, []
 	items = get_items(filters)
 	sl_entries = get_stock_ledger_entries(filters, items)
 	item_details = get_item_details(items, sl_entries, include_uom)
@@ -396,6 +401,18 @@ def get_stock_ledger_entries(filters, items):
 	return query.run(as_dict=True)
 
 
+def validate_warehouse(filters):
+	"""Stop on a warehouse that does not exist, before core's warehouse filter fails on it with an IndexError."""
+	warehouses = filters.get("warehouse") or []
+	for warehouse in [warehouses] if isinstance(warehouses, str) else warehouses:
+		if not frappe.db.exists("Warehouse", warehouse):
+			frappe.throw(
+				_("Warehouse {0} not found").format(frappe.bold(warehouse)),
+				frappe.DoesNotExistError,
+				title=_("Warehouse Not Found"),
+			)
+
+
 def get_inventory_dimension_fields():
 	return [dimension.fieldname for dimension in get_inventory_dimensions()]
 
@@ -491,7 +508,9 @@ def get_opening_balance(filters, columns, sl_entries):
 		return
 	from erpnext.stock.stock_ledger import get_stock_ledger_entries
 
-	child = get_child_warehouse(filters.warehouse)
+	# one warehouse as chosen, or the list of permitted warehouses that apply_permitted_warehouses sets
+	warehouses = [filters.warehouse] if isinstance(filters.warehouse, str) else filters.warehouse
+	child = [name for warehouse in warehouses for name in get_child_warehouse(warehouse)]
 	opening_qty = 0
 	for i in child:
 		# strictly before the From Date, like core's Stock Ledger report: get_previous_sle takes `<=`, so an entry

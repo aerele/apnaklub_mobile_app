@@ -70,11 +70,9 @@ class TestHooksResolve(IntegrationTestCase):
 				for path in own_paths(flatten(override)):
 					self.assert_resolves(path)
 
-	def test_override_doctype_class_resolve(self):
-		for doctype, paths in app_hooks("override_doctype_class").items():
-			for path in flatten(paths):
-				with self.subTest(doctype=doctype, path=path):
-					self.assertTrue(callable(frappe.get_attr(path)), path)
+	def test_no_core_class_is_overridden(self):
+		"""Core classes are extended with extend_doctype_class, as v16 advises, and never replaced."""
+		self.assertFalse(app_hooks("override_doctype_class"))
 
 	def test_extend_doctype_class_resolve(self):
 		for doctype, paths in app_hooks("extend_doctype_class").items():
